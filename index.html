@@ -1,1 +1,53 @@
-
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<title>Заказы</title>
+<style>
+:root{--bg:#121214;--card:#1c1c20;--line:#2a2a30;--text:#ececf0;--mute:#8d8d98;--accent:#d8f26b;--accent-t:#14140a;--ok:#6bd68a;--bad:#ff7a7a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px}
+.top{position:sticky;top:0;background:var(--bg);padding:14px 16px 8px;z-index:5}
+.top h1{margin:0;font-size:20px}
+.rate{font-size:12px;color:var(--mute);margin-top:2px}
+.tabs{display:flex;gap:6px;padding:8px 16px;position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);z-index:9}
+.tab{flex:1;padding:12px 4px;border:0;border-radius:12px;background:transparent;color:var(--mute);font-size:13px;font-weight:600}
+.tab.on{background:var(--accent);color:var(--accent-t)}
+.wrap{padding:8px 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:10px;align-items:center}
+.sp{justify-content:space-between}
+.badge{font-size:11px;padding:3px 8px;border-radius:20px;background:var(--line);color:var(--mute)}
+.badge.g{background:#1d3a28;color:var(--ok)}
+.item{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.item img{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--line)}
+.item .t{font-weight:600;font-size:14px}
+.item .m{font-size:12px;color:var(--mute);margin-top:2px}
+.chk{width:26px;height:26px;accent-color:var(--accent)}
+button.main{width:100%;padding:14px;border:0;border-radius:14px;background:var(--accent);color:var(--accent-t);font-size:15px;font-weight:700}
+button.ghost{padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);font-size:13px}
+input,select,textarea{width:100%;padding:12px;margin:5px 0 10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:15px}
+label{font-size:12px;color:var(--mute)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{font-size:26px;font-weight:800}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+.hide{display:none}
+.empty{text-align:center;color:var(--mute);padding:40px 0}
+.conv{background:var(--bg);border-radius:12px;padding:10px;margin-top:8px;font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="top"><h1 id="title">Заказы</h1><div class="rate" id="rate">курс загружается…</div></div>
+<div class="wrap" id="view"></div>
+<div class="tabs">
+<button class="tab on" data-t="todo">Заказать</button>
+<button class="tab" data-t="done">Заказано</button>
+<button class="tab" data-t="add">Добавить</button>
+<button class="tab" data-t="stat">Прибыль</button>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
