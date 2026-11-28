@@ -3,13 +3,22 @@ const SUPABASE_URL = 'https://oabfhrabmszvtciassfs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_s7wXxo6hK27X_4u5WQf5HA_UG_4V_l5';
 const ADMIN_IDS = [7279916060];
 
-const DEFAULT_TEMPLATE = `🏷 <b>{article}</b> · {category}
+const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛОЖЕНИЕ</b>
+📦 Артикул: <b>{article}</b>
 
-💵 Цена: <b>{price} сум</b>
-📏 Размеры: <b>{sizes}</b>
+🏷 Категория: <b>#{category}</b>
 
-🔗 <a href="{link}">Открыть товар в магазине ↗</a>
-📩 Заказать: @vantr_admin`;
+💸 <b>СТОИМОСТЬ</b>
+🏷 Цена: <b>{price} сум</b> (+ карго)
+📐 Размеры в наличии: <b>{sizes}</b>
+
+🚚 <b>ДОСТАВКА</b>
+✈️ Авиа: 7–10 дней (15 000 сум / 100 г)
+🚛 Авто: 15–20 дней (10 000 сум / 100 г)
+
+🛡 Гарантия возврата при наличии брака
+🎨 Все палитры и цвета — в комментариях ниже!
+📩 Оформить заказ: @VANTERSHOPsupport`;
 
 const tg = window.Telegram.WebApp;
 tg.ready();
@@ -90,22 +99,32 @@ function renderFilePreviews(inputEl, previewContainerId, dropLabelId, emptyText)
   }
 }
 
+function cleanCategoryValue(cat) {
+  return String(cat || '').replace(/^#+/, '').trim();
+}
+
 function renderTemplatePreview(tpl, sample = {}) {
   const art = sample.article || 'N°00012';
-  const cat = esc(sample.category || 'Футболка оверсайз');
+  const cat = esc(cleanCategoryValue(sample.category) || 'Футболка оверсайз');
   const rawPrice = Number(String(sample.price || '85000').replace(/\s+/g, ''));
   const priceStr = Number.isFinite(rawPrice) && rawPrice > 0
     ? fmt(rawPrice)
     : esc(sample.price || '85 000');
   const sizes = esc(sample.sizes || 'S · M · L · XL');
-  const link = esc(sample.link || 'https://item.taobao.com/');
+  const link = String(sample.link || '').trim();
 
-  return tpl
+  let html = tpl
     .replace(/\{article\}/g, esc(art))
     .replace(/\{category\}/g, cat)
     .replace(/\{price\}/g, priceStr)
     .replace(/\{sizes\}/g, sizes)
-    .replace(/\{link\}/g, link);
+    .replace(/\{link\}/g, esc(link));
+
+  if (link) {
+    html += `\n\n\nСсылка на Pin-Duoduo:\n<a href="${esc(link)}">${esc(link)}</a>`;
+  }
+
+  return html;
 }
 
 async function loadTemplate() {
@@ -608,7 +627,7 @@ function publishHtml() {
       <div class="row sp">
         <div>
           <b style="font-size:15px">Шаблон карточки</b>
-          <div class="m">Так карточка выглядит в канале и группе</div>
+          <div class="m">Так выглядит пост (внизу в «Товарах» добавится ссылка на Pin-Duoduo)</div>
         </div>
         <button class="ghost" id="toggleTplBtn">
           ${tplEditorOpen ? 'Скрыть' : 'Изменить'}
@@ -624,7 +643,6 @@ function publishHtml() {
           <span class="chip" data-tag="{category}">{category}</span>
           <span class="chip" data-tag="{price}">{price}</span>
           <span class="chip" data-tag="{sizes}">{sizes}</span>
-          <span class="chip" data-tag="{link}">{link}</span>
         </div>
         <textarea id="tplInput">${esc(postTemplate)}</textarea>
         <div class="row">
@@ -647,15 +665,15 @@ function publishHtml() {
       <div class="preview-strip hide" id="pubPhotoPreview"></div>
 
       <label>Категория</label>
-      <input id="pubCategory" placeholder="Например: Футболка">
+      <input id="pubCategory" placeholder="Например: коженка">
 
       <label>Цена в сумах</label>
-      <input id="pubPrice" type="number" placeholder="55000">
+      <input id="pubPrice" type="number" placeholder="160000">
 
       <label>Размеры</label>
-      <input id="pubSizes" placeholder="S · M · L · XL">
+      <input id="pubSizes" placeholder="S • M • L • XL">
 
-      <label>Ссылка на товар</label>
+      <label>Ссылка на Pin-Duoduo (только для группы «Товары»)</label>
       <input id="pubLink" type="url" placeholder="https://...">
 
       <button class="main" id="publishBtn">Опубликовать карточку</button>
@@ -664,7 +682,7 @@ function publishHtml() {
     <div class="card">
       <label>Расцветки в комментарии канала</label>
       <div class="m" style="margin:6px 0 10px">
-        Отправляются только в комментарии к посту канала (в группу «Товары» не дублируются).
+        Отправляются только в комментарии к посту канала (в группу «Товары» не отправляются).
       </div>
 
       <label>Артикул последней публикации</label>
@@ -697,7 +715,7 @@ function updateLiveCardPreview() {
   box.innerHTML = renderTemplatePreview(tpl, {
     article: lastPublishedArticle
       ? 'N°' + String(lastPublishedArticle + 1).padStart(5, '0')
-      : 'N°00012',
+      : 'N°02970',
     category: $('#pubCategory')?.value.trim(),
     price: $('#pubPrice')?.value.trim(),
     sizes: $('#pubSizes')?.value.trim(),
@@ -799,8 +817,8 @@ async function publishCard() {
   const sizes = $('#pubSizes').value.trim();
   const link = $('#pubLink').value.trim();
 
-  if (!file || !category || !price || !sizes || !link) {
-    alertMsg('Заполни все поля и выбери главное фото');
+  if (!file || !category || !price || !sizes) {
+    alertMsg('Заполни категорию, цену, размеры и выбери главное фото');
     return;
   }
 
