@@ -126,6 +126,7 @@ function render() {
   if (tab === 'stat') {
     title.textContent = 'Прибыль';
     view.innerHTML = statHtml();
+    bindStatCalc();
   }
 }
 
@@ -240,6 +241,18 @@ function statHtml() {
   `;
 }
 
+function bindStatCalc() {
+  $('#cc')?.addEventListener('input', () => {
+    $('#cr').textContent =
+      '= ' + fmt((+$('#cc').value || 0) * rate) + ' сум';
+  });
+
+  $('#cu')?.addEventListener('input', () => {
+    $('#cr2').textContent =
+      '= ' + (rate ? ((+$('#cu').value || 0) / rate).toFixed(1) : 0) + ' ¥';
+  });
+}
+
 /* ---------- ФОРМА ЗАКАЗА ---------- */
 function formHtml() {
   const opts = clients.map(c =>
@@ -318,16 +331,6 @@ function bindForm() {
     $('#hn').textContent =
       'Закупка ≈ ' + fmt((+$('#cy').value || 0) * rate) + ' сум за шт';
   };
-
-  $('#cc')?.addEventListener('input', () => {
-    $('#cr').textContent =
-      '= ' + fmt((+$('#cc').value || 0) * rate) + ' сум';
-  });
-
-  $('#cu')?.addEventListener('input', () => {
-    $('#cr2').textContent =
-      '= ' + (rate ? ((+$('#cu').value || 0) / rate).toFixed(1) : 0) + ' ¥';
-  });
 
   $('#more').onclick = pushDraft;
   $('#save').onclick = saveOrder;
@@ -592,11 +595,11 @@ async function publishCard() {
       photoUrl
     });
 
-    lastPublishedArticle = result.article;
+    lastPublishedArticle = Number(result.article);
     lastColorUrls = [];
 
     $('#publishedArticle').textContent =
-      'N°' + String(result.article).padStart(5, '0');
+      'N°' + String(lastPublishedArticle).padStart(5, '0');
 
     $('#colorStatus').textContent =
       'Карточка опубликована. Теперь можно добавить фотографии расцветок.';
@@ -608,7 +611,7 @@ async function publishCard() {
     $('#pubLink').value = '';
 
     alertMsg('Карточка N°' +
-      String(result.article).padStart(5, '0') +
+      String(lastPublishedArticle).padStart(5, '0') +
       ' опубликована!');
   } catch (e) {
     alertMsg('Ошибка публикации: ' + e.message);
@@ -652,6 +655,7 @@ async function sendColors() {
       photos: urls
     });
 
+    lastColorUrls = urls;
     $('#colorPhotos').value = '';
     status.textContent = 'Расцветки успешно добавлены в комментарии!';
     alertMsg('Фотографии расцветок отправлены!');
