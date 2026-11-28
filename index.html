@@ -7,40 +7,44 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <title>Заказы</title>
 <style>
-:root{--bg:#121214;--card:#1c1c20;--line:#2a2a30;--text:#ececf0;--mute:#8d8d98;--accent:#d8f26b;--accent-t:#14140a;--ok:#6bd68a;--bad:#ff7a7a}
+:root{--bg:#121214;--s1:#1b1c20;--s2:#23252a;--line:#2e3036;--text:#f2f2f5;--mute:#9b9ea8;--accent:#d8f26b;--accent-t:#14160a;--ok:#7ee29b;--bad:#ff8585}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:84px}
-.top{position:sticky;top:0;background:var(--bg);padding:14px 16px 8px;z-index:5}
-.top h1{margin:0;font-size:20px}
-.rate{font-size:12px;color:var(--mute);margin-top:2px}
-.tabs{display:flex;gap:6px;padding:8px 16px;position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);z-index:9}
-.tab{flex:1;padding:12px 4px;border:0;border-radius:12px;background:transparent;color:var(--mute);font-size:13px;font-weight:600}
-.tab.on{background:var(--accent);color:var(--accent-t)}
-.wrap{padding:8px 16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:104px}
+.top{position:sticky;top:0;z-index:5;padding:16px 16px 12px;background:linear-gradient(180deg,#24262b 0%,var(--bg) 100%)}
+.hd{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:auto}
+.top h1{margin:0;font-size:21px;letter-spacing:.3px}
+.rate{display:inline-block;margin-top:4px;font-size:12px;color:var(--accent);background:rgba(216,242,107,.1);padding:3px 10px;border-radius:20px}
+.tabs{display:flex;gap:6px;padding:8px;position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(30,31,35,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:22px;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:9}
+.tab{flex:1;padding:12px 4px;border:0;border-radius:16px;background:transparent;color:var(--mute);font-size:13px;font-weight:600;transition:.2s}
+.tab.on{background:var(--accent);color:var(--accent-t);box-shadow:0 4px 16px rgba(216,242,107,.35)}
+.wrap{padding:6px 16px}
+.card{background:linear-gradient(180deg,#212328,var(--s1));border:1px solid var(--line);border-radius:20px;padding:15px;margin-bottom:12px;box-shadow:0 6px 20px rgba(0,0,0,.28)}
 .row{display:flex;gap:10px;align-items:center}
 .sp{justify-content:space-between}
-.badge{font-size:11px;padding:3px 8px;border-radius:20px;background:var(--line);color:var(--mute)}
-.badge.g{background:#1d3a28;color:var(--ok)}
-.item{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
-.item img{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--line)}
-.item .t{font-weight:600;font-size:14px}
-.item .m{font-size:12px;color:var(--mute);margin-top:2px}
-.chk{width:26px;height:26px;accent-color:var(--accent)}
-button.main{width:100%;padding:14px;border:0;border-radius:14px;background:var(--accent);color:var(--accent-t);font-size:15px;font-weight:700}
-button.ghost{padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--text);font-size:13px}
-input,select,textarea{width:100%;padding:12px;margin:5px 0 10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:15px}
+.badge{font-size:12px;padding:4px 10px;border-radius:20px;background:var(--s2);color:var(--mute);font-weight:600}
+.badge.g{background:rgba(126,226,155,.14);color:var(--ok)}
+.item{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:flex-start}
+.item img{width:60px;height:60px;border-radius:14px;object-fit:cover;background:var(--s2)}
+.item .t{font-weight:700;font-size:14px}
+.item .m{font-size:12px;color:var(--mute);margin-top:3px}
+.chk{width:28px;height:28px;accent-color:var(--accent)}
+button.main{width:100%;padding:15px;border:0;border-radius:16px;background:linear-gradient(180deg,#e3f87f,var(--accent));color:var(--accent-t);font-size:15px;font-weight:800;box-shadow:0 6px 18px rgba(216,242,107,.25)}
+button.main:active,.tab:active{transform:scale(.97)}
+button.ghost{padding:8px 13px;border:1px solid var(--line);border-radius:12px;background:var(--s2);color:var(--text);font-size:13px}
+input,select,textarea{width:100%;padding:13px;margin:5px 0 10px;border-radius:14px;border:1px solid var(--line);background:#16171a;color:var(--text);font-size:15px;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
 label{font-size:12px;color:var(--mute)}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.big{font-size:26px;font-weight:800}
+.big{font-size:28px;font-weight:800}
 .pos{color:var(--ok)}.neg{color:var(--bad)}
 .hide{display:none}
-.empty{text-align:center;color:var(--mute);padding:40px 0}
-.conv{background:var(--bg);border-radius:12px;padding:10px;margin-top:8px;font-size:13px;color:var(--mute)}
+.empty{text-align:center;color:var(--mute);padding:50px 0}
+.conv{background:#16171a;border-radius:14px;padding:11px;margin-top:8px;font-size:13px;color:var(--mute)}
 </style>
 </head>
 <body>
-<div class="top"><h1 id="title">Заказы</h1><div class="rate" id="rate">курс загружается…</div></div>
+<div class="top"><div class="hd"><img class="logo" alt="" src="data:image/png;base64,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"><div><h1 id="title">Заказы</h1><div class="rate" id="rate">курс загружается…</div></div></div></div>
 <div class="wrap" id="view"></div>
 <div class="tabs">
 <button class="tab on" data-t="todo">Заказать</button>
