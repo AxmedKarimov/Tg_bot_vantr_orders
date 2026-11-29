@@ -553,6 +553,9 @@ const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
 const Y = '<span class="cny">¥</span>';
 const FORM_STATE_KEY = 'vantr_form_state_v1';
 
+// Файлы для очереди храним только в памяти до момента самой отправки
+const queueFilesMap = new Map();
+
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : {
   ready: () => {},
   expand: () => {},
@@ -763,7 +766,7 @@ async function uploadPhotoToStorage(file) {
   const { error } = await db.storage.from('photos').upload(path, file, {
     cacheControl: '60', upsert: false,
   });
-  if (error) throw new Error('Ошибка загрузки фото в Supabase: ' + error.message);
+  if (error) throw new Error('Ошибка загрузки фото: ' + error.message);
   const { data } = db.storage.from('photos').getPublicUrl(path);
   return data.publicUrl;
 }
@@ -874,7 +877,7 @@ function renderPubCard(container) {
         <div class="sec-ic">🖼</div>
         <div>
           <div class="sec-t">Новая карточка товара</div>
-          <div class="sec-s">Поля и комментарии сохраняются при переходе между вкладками</div>
+          <div class="sec-s">Фото удаляется сразу после отправки, место в хранилище не забивается</div>
         </div>
       </div>
 
@@ -928,7 +931,7 @@ function renderPubCard(container) {
           <button class="ghost" id="runQueueBtn">Запустить очередь</button>
         </div>
       </div>
-      <div class="m" style="margin-top:4px;">Отправка идёт по очереди с паузой 1.5 сек, чтобы не упереться в лимиты Telegram.</div>
+      <div class="m" style="margin-top:4px;">Фото не грузятся заранее — улетают и удаляются только при запуске очереди (пауза 1.5 сек).</div>
       <div style="margin-top:8px;">${queueHtml}</div>
     </div>
   `;
@@ -1017,57 +1020,65 @@ function renderPubCard(container) {
     }
   };
 
-  $('#addToQueueBtn').onclick = async () => {
+  $('#addToQueueBtn').onclick = () => {
     const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : lastPhoto;
     if (!file) return alertMsg('Сначала выбери фото товара.');
-    const addBtn = $('#addToQueueBtn');
-    addBtn.disabled = true;
-    try {
-      const photoUrl = await uploadPhotoToStorage(file);
-      formState.queue.push({
-        photoUrl,
-        category: catEl.value.trim(),
-        price: digits(priceEl.value),
-        sizes: [...pubSizes],
-        link: linkEl.value.trim(),
-        publishAt: formState.publishAt || 'Сразу при запуске',
-      });
-      saveFormState();
-      fileInput.value = '';
-      lastPhoto = null;
-      renderPubCard(container);
-      alertMsg('Карточка добавлена в очередь.');
-    } catch (err) {
-      alertMsg(err.message);
-    } finally {
-      addBtn.disabled = false;
-    }
+
+    const qId = 'q_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    queueFilesMap.set(qId, file);
+
+    formState.queue.push({
+      qId,
+      category: catEl.value.trim(),
+      price: digits(priceEl.value),
+      sizes: [...pubSizes],
+      link: linkEl.value.trim(),
+      publishAt: formState.publishAt || 'Сразу при запуске',
+    });
+    saveFormState();
+    fileInput.value = '';
+    lastPhoto = null;
+    renderPubCard(container);
+    alertMsg('Карточка добавлена в очередь.');
   };
 
   $('#runQueueBtn').onclick = async () => {
     if (!formState.queue.length) return alertMsg('Очередь пуста.');
     const runBtn = $('#runQueueBtn');
     runBtn.disabled = true;
+
     try {
-      const items = [...formState.queue];
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
+      while (formState.queue.length > 0) {
+        const item = formState.queue[0];
+        const file = queueFilesMap.get(item.qId);
+        if (!file) {
+          formState.queue.shift();
+          saveFormState();
+          continue;
+        }
+
+        const photoUrl = await uploadPhotoToStorage(file);
         await callEdgeFunction({
           action: 'publish',
           status: 'published',
-          photoUrl: item.photoUrl,
+          photoUrl,
           category: item.category,
           price: item.price,
           sizes: (item.sizes || []).join(', '),
           link: item.link,
           template: postTemplate,
         });
+
+        queueFilesMap.delete(item.qId);
         formState.queue.shift();
         saveFormState();
-        if (i < items.length - 1) await new Promise(r => setTimeout(r, 1500));
+
+        if (formState.queue.length > 0) {
+          await new Promise(r => setTimeout(r, 1500));
+        }
       }
       renderPubCard(container);
-      alertMsg('Все карточки из очереди отправлены!');
+      alertMsg('Все карточки отправлены, фото удалены!');
     } catch (err) {
       alertMsg('Остановка очереди: ' + (err.message || 'ошибка'));
       renderPubCard(container);
