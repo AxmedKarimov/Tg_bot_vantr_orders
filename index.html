@@ -645,7 +645,11 @@ details.fold .tpl-box {
   <button class="tab" data-t="stat">Прибыль</button>
 </div>
 
-<script src="app.js"></script>
+<script>
+  var s = document.createElement('script');
+  s.src = 'app.js?v=' + Date.now(); // всегда свежий app.js, без кеша
+  document.body.appendChild(s);
+</script>
 
 </body>
 </html>
