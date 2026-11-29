@@ -8,6 +8,7 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
+<!-- VΛNTR Orders · index.html · версия 3.0 -->
 <title>VΛNTR Orders</title>
 
 <style>
@@ -195,8 +196,8 @@ body {
   background:var(--card1);
   border:1px solid var(--line);
   border-radius:20px;
-  padding:15px;
-  margin-bottom:12px;
+  padding:18px;
+  margin-bottom:16px;
   box-shadow:0 6px 20px var(--shadow);
 }
 
@@ -618,39 +619,49 @@ details.fold .tpl-box {
   background:var(--accent);
   color:var(--accent-t);
 }
-  /* запланированные посты */
-.sched-item { padding:12px 0; border-top:1px solid var(--line); }
-.sched-item:first-child { border-top:0; padding-top:2px; }
-.sched-time { font-weight:800; font-size:14px; }
-.count { color:var(--vio); font-size:12px; font-weight:700; margin-top:4px; }
-.err-text { color:var(--bad); font-size:12px; font-weight:600; margin-top:4px; line-height:1.4; }
-.mini-row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
-  /* запланированные + расцветки */
-.sched-item { padding:12px 0; border-top:1px solid var(--line); }
+
+/* ===== версия 3.0: отступы, таймер, статусы, редактирование ===== */
+label { margin-top:4px; }
+.sep { height:1px; background:var(--line); margin:20px 0; border:0; }
+.block { margin-top:18px; }
+
+.seg { display:flex; gap:6px; padding:4px; border-radius:14px; background:var(--input); border:1px solid var(--line); margin:8px 0 12px; }
+.seg-b { flex:1; padding:12px 6px; border:0; border-radius:10px; background:transparent; color:var(--mute); font-size:13px; font-weight:700; cursor:pointer; }
+.seg-b.on { background:var(--vio-bg); color:var(--vio); box-shadow:inset 0 0 0 1px var(--vio); }
+
+.timer-box { padding:14px; border-radius:14px; background:var(--input); border:1px solid var(--line); margin-bottom:6px; }
+.timer-box input { margin-bottom:6px; }
+
+.banner { display:flex; align-items:center; gap:10px; padding:12px 14px; margin-bottom:16px; border-radius:16px; background:var(--vio-bg); border:1px solid var(--vio); font-size:13px; line-height:1.4; }
+.banner b { color:var(--vio); }
+.banner .ghost { margin-left:auto; flex-shrink:0; }
+
+.subtabs.four .subtab { font-size:11.5px; padding:10px 2px; }
+.subtab small { display:block; font-size:10px; opacity:.75; margin-top:1px; }
+
+.btn-go { padding:9px 14px; border:0; border-radius:12px; background:var(--accent); color:var(--accent-t); font-size:13px; font-weight:800; cursor:pointer; }
+.stage-pill { font-size:11px; font-weight:700; padding:3px 9px; border-radius:20px; background:var(--s2); color:var(--mute); }
+.stage-pill.s-ordered { background:var(--vio-bg); color:var(--vio); }
+.stage-pill.s-arrived { background:var(--ok-bg); color:var(--ok); }
+.stage-pill.s-delivered { background:var(--ink-bg); color:var(--ink); }
+.item-actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+
+.sched-item { padding:14px 0; border-top:1px solid var(--line); }
 .sched-item:first-child { border-top:0; padding-top:2px; }
 .sched-time { font-weight:800; font-size:14px; }
 .count { color:var(--vio); font-size:12px; font-weight:700; margin-top:4px; }
 .err-text { color:var(--bad); font-size:12px; font-weight:600; margin-top:4px; line-height:1.4; }
 .mini-row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
 
-/* фолдер расцветок аккуратнее */
 details.fold summary { display:flex; align-items:center; gap:8px; }
-details.fold summary::-webkit-details-marker { display:none; }
 details.fold summary::after { content:'▼'; font-size:10px; color:var(--mute); margin-left:auto; transition:transform .2s; }
 details.fold[open] summary::after { transform:rotate(180deg); }
-  /* sched list */
-.sched-item { padding:12px 0; border-top:1px solid var(--line); }
-.sched-item:first-child { border-top:0; padding-top:2px; }
-.sched-time { font-weight:800; font-size:14px; }
-.count { color:var(--vio); font-size:12px; font-weight:700; margin-top:4px; }
-.err-text { color:var(--bad); font-size:12px; font-weight:600; margin-top:4px; line-height:1.4; }
-.mini-row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+details.fold .fold-body { padding:4px 18px 18px; }
 
-/* fold arrows */
-details.fold summary { display:flex; align-items:center; gap:8px; }
-details.fold summary::-webkit-details-marker { display:none; }
-details.fold summary::after { content:'▼'; font-size:10px; color:var(--mute); margin-left:auto; transition:transform .2s; }
-details.fold[open] summary::after { transform:rotate(180deg); }
+.status-line { margin-top:12px; padding:11px 12px; border-radius:14px; background:var(--input); font-size:13px; line-height:1.45; color:var(--mute); }
+.status-line.err { color:var(--bad); }
+.status-line.ok { color:var(--ok); }
+.ver { font-size:10px; color:var(--mute); margin-top:5px; }
 </style>
 </head>
 
