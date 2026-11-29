@@ -63,7 +63,7 @@
   --glow:rgba(150,190,20,.35);
 }
 
-* {
+*, *::before, *::after {
   box-sizing:border-box;
   -webkit-tap-highlight-color:transparent;
 }
@@ -144,7 +144,6 @@ body {
   background:var(--ink-bg);
   padding:4px 10px;
   border-radius:20px;
-  cursor:pointer;
 }
 
 .cny {
@@ -179,6 +178,7 @@ body {
   font-size:13px;
   font-weight:600;
   transition:.2s;
+  cursor:pointer;
 }
 
 .tab.on {
@@ -210,34 +210,12 @@ body {
   justify-content:space-between;
 }
 
-.badge {
-  font-size:12px;
-  padding:4px 10px;
-  border-radius:20px;
-  background:var(--s2);
-  color:var(--mute);
-  font-weight:600;
-}
-
-.badge.g {
-  background:var(--ok-bg);
-  color:var(--ok);
-}
-
 .item {
   display:flex;
   gap:12px;
   padding:12px 0;
   border-top:1px solid var(--line);
-  align-items:flex-start;
-}
-
-.item img {
-  width:60px;
-  height:60px;
-  border-radius:14px;
-  object-fit:cover;
-  background:var(--s2);
+  align-items:center;
 }
 
 .item .t {
@@ -250,12 +228,6 @@ body {
   font-size:12px;
   color:var(--mute);
   margin-top:3px;
-}
-
-.chk {
-  width:28px;
-  height:28px;
-  accent-color:var(--ok);
 }
 
 button.main {
@@ -322,39 +294,16 @@ label {
   color:var(--mute);
 }
 
-.g2 {
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:10px;
+.hide {
+  display:none !important;
 }
-
-.big {
-  font-size:28px;
-  font-weight:800;
-}
-
-.pos { color:var(--ok); }
-.neg { color:var(--bad); }
-
-.hide { display:none !important; }
 
 .empty {
   text-align:center;
   color:var(--mute);
-  padding:50px 0;
+  padding:40px 0;
 }
 
-.conv {
-  background:var(--input);
-  border-radius:14px;
-  padding:11px;
-  margin-top:8px;
-  font-size:13px;
-  color:var(--mute);
-  line-height:1.45;
-}
-
-/* Заголовок секции: значок + название + подпись */
 .sec {
   display:flex;
   align-items:center;
@@ -386,7 +335,6 @@ label {
   line-height:1.35;
 }
 
-/* Подсказка со вторым цветом */
 .note {
   display:flex;
   gap:10px;
@@ -399,7 +347,6 @@ label {
   line-height:1.45;
 }
 
-/* Загрузка фото с превью */
 .file-input-hidden {
   display:none;
 }
@@ -491,7 +438,6 @@ label {
   border-radius:6px;
 }
 
-/* Размеры кнопками */
 .size-row {
   display:flex;
   flex-wrap:wrap;
@@ -519,7 +465,6 @@ label {
   box-shadow:0 0 0 3px var(--ok-bg);
 }
 
-/* Подсказка под ценой */
 .price-hint {
   min-height:20px;
   margin:-4px 0 12px;
@@ -528,71 +473,6 @@ label {
   color:var(--ok);
 }
 
-.price-hint.warn {
-  color:var(--bad);
-}
-
-/* Шаблон и предпросмотр */
-.tpl-box {
-  background:var(--input);
-  border:1px solid var(--line);
-  border-radius:14px;
-  padding:12px;
-  margin:8px 0 10px;
-  font-size:13px;
-  line-height:1.5;
-  white-space:pre-wrap;
-  word-break:break-word;
-}
-
-.tpl-box a {
-  color:var(--vio);
-  text-decoration:none;
-  font-weight:600;
-}
-
-.tag-chips {
-  display:flex;
-  flex-wrap:wrap;
-  gap:6px;
-  margin:6px 0 10px;
-}
-
-.chip {
-  font-size:12px;
-  padding:5px 9px;
-  border-radius:9px;
-  background:var(--vio-bg);
-  color:var(--vio);
-  font-weight:700;
-  cursor:pointer;
-}
-
-details.fold {
-  padding:0;
-}
-
-details.fold summary {
-  padding:14px 15px;
-  font-size:14px;
-  font-weight:700;
-  cursor:pointer;
-  list-style:none;
-}
-
-details.fold summary::-webkit-details-marker {
-  display:none;
-}
-
-details.fold[open] summary {
-  border-bottom:1px solid var(--line);
-}
-
-details.fold .tpl-box {
-  margin:12px 15px 15px;
-}
-
-/* Переключатель вкладок внутри раздела */
 .subtabs {
   display:flex;
   gap:8px;
@@ -612,6 +492,7 @@ details.fold .tpl-box {
   color:var(--mute);
   font-size:12px;
   font-weight:700;
+  cursor:pointer;
 }
 
 .subtab.on {
@@ -646,9 +527,823 @@ details.fold .tpl-box {
 </div>
 
 <script>
-  var s = document.createElement('script');
-  s.src = 'app.js?v=' + Date.now(); // всегда свежий app.js, без кеша
-  document.body.appendChild(s);
+const SUPABASE_URL = 'https://oabfhrabmszvtciassfs.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_s7wXxo6hK27X_4u5WQf5HA_UG_4V_l5';
+const EDGE_FUNCTION_NAME = 'publish-card';
+const ADMIN_IDS = [7279916060];
+
+const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛОЖЕНИЕ</b>
+📦 Артикул: <b>{article}</b>
+
+🏷 Категория: <b>#{category}</b>
+
+💸 <b>СТОИМОСТЬ</b>
+🏷 Цена: <b>{price} сум</b> (+ карго)
+📐 Размеры в наличии: <b>{sizes}</b>
+
+🚚 <b>ДОСТАВКА</b>
+✈️ Авиа: 7–10 дней (15 000 сум / 100 г)
+🚛 Авто: 15–20 дней (10 000 сум / 100 г)
+
+🛡 Гарантия возврата при наличии брака
+🎨 Все палитры и цвета — в комментариях ниже!
+📩 Оформить заказ: @VANTERSHOPsupport`;
+
+const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
+const Y = '<span class="cny">¥</span>';
+const FORM_STATE_KEY = 'vantr_form_state_v1';
+
+const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : {
+  ready: () => {},
+  expand: () => {},
+  initData: '',
+  initDataUnsafe: { user: { id: 7279916060 } },
+  setHeaderColor: () => {},
+  setBackgroundColor: () => {},
+  showAlert: m => alert(m),
+  showConfirm: (t, cb) => cb(confirm(t)),
+};
+
+tg.ready();
+tg.expand();
+
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = s => document.querySelector(s);
+
+let tab = 'orders';
+let orderTab = 'todo';
+let pubTab = 'card';
+let rate = 0;
+let postsList = [];
+let lastPhoto = null;
+let lastPublishedArticle = null;
+let postTemplate = localStorage.getItem('post_template') || DEFAULT_TEMPLATE;
+const pubSizes = new Set();
+let theme = localStorage.getItem('theme') || 'dark';
+let formState = loadFormState();
+
+function loadFormState() {
+  try {
+    const raw = localStorage.getItem(FORM_STATE_KEY);
+    if (!raw) {
+      return {
+        category: '', price: '', link: '', sizes: [],
+        useTimer: false, publishAt: '', status: 'published',
+        colorArticle: '', colorNote: '',
+        editArticle: '', editCategory: '', editPrice: '', editSizes: '', editLink: '', editStatus: 'published',
+        queue: [],
+      };
+    }
+    const p = JSON.parse(raw);
+    return {
+      category: p.category || '',
+      price: p.price || '',
+      link: p.link || '',
+      sizes: Array.isArray(p.sizes) ? p.sizes : [],
+      useTimer: Boolean(p.useTimer),
+      publishAt: p.publishAt || '',
+      status: p.status || 'published',
+      colorArticle: p.colorArticle || '',
+      colorNote: p.colorNote || '',
+      editArticle: p.editArticle || '',
+      editCategory: p.editCategory || '',
+      editPrice: p.editPrice || '',
+      editSizes: p.editSizes || '',
+      editLink: p.editLink || '',
+      editStatus: p.editStatus || 'published',
+      queue: Array.isArray(p.queue) ? p.queue : [],
+    };
+  } catch {
+    return {
+      category: '', price: '', link: '', sizes: [],
+      useTimer: false, publishAt: '', status: 'published',
+      colorArticle: '', colorNote: '',
+      editArticle: '', editCategory: '', editPrice: '', editSizes: '', editLink: '', editStatus: 'published',
+      queue: [],
+    };
+  }
+}
+
+function saveFormState() {
+  try { localStorage.setItem(FORM_STATE_KEY, JSON.stringify(formState)); } catch (_) {}
+}
+
+function clearCardDraftState() {
+  formState.category = '';
+  formState.price = '';
+  formState.link = '';
+  formState.sizes = [];
+  formState.useTimer = false;
+  formState.publishAt = '';
+  pubSizes.clear();
+  saveFormState();
+}
+
+const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
+if (!me || !ADMIN_IDS.includes(Number(me.id))) {
+  document.body.innerHTML = '<div class="empty">Нет доступа</div>';
+  throw new Error('denied');
+}
+
+function applyTheme() {
+  document.documentElement.dataset.theme = theme;
+  const bg = theme === 'light' ? '#f2f3f6' : '#121214';
+  try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (_) {}
+  const b = $('#themeBtn');
+  if (b) b.textContent = theme === 'light' ? '🌙' : '☀️';
+}
+
+const fmt = n => Math.round(n || 0).toLocaleString('ru-RU');
+const fmtRate = n => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+const esc = s => (s ?? '').toString().replace(/[&<>"]/g, c => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'
+}[c]));
+const digits = s => String(s ?? '').replace(/\D/g, '');
+const fmtDigits = s => {
+  const d = digits(s).slice(0, 10);
+  return d ? Number(d).toLocaleString('ru-RU') : '';
+};
+
+function bindMoney(el, onChange) {
+  if (!el) return;
+  el.addEventListener('input', () => {
+    el.value = fmtDigits(el.value);
+    if (onChange) onChange();
+  });
+}
+
+function alertMsg(message) {
+  if (tg.showAlert) tg.showAlert(message);
+  else alert(message);
+}
+
+function formatArtCode(num) {
+  return 'N°' + String(Number(num) || 0).padStart(5, '0');
+}
+
+function statusLabel(st) {
+  return ({
+    published: 'Опубликован',
+    scheduled: 'По таймеру',
+    draft: 'Черновик',
+    archived: 'Архив',
+  })[st] || 'Опубликован';
+}
+
+function renderFilePreviews(inputEl, previewContainerId, dropLabelId, emptyText) {
+  const files = [...(inputEl.files || [])];
+  const box = document.getElementById(previewContainerId);
+  const label = document.getElementById(dropLabelId);
+  const drop = inputEl.closest('.file-drop');
+  if (!box || !label) return;
+
+  if (!files.length) {
+    box.innerHTML = '';
+    label.textContent = emptyText;
+    if (drop) drop.classList.remove('has-file');
+    return;
+  }
+
+  if (drop) drop.classList.add('has-file');
+  label.textContent = `Выбрано фото: ${files.length}`;
+  box.innerHTML = '';
+
+  files.forEach((file, idx) => {
+    const url = URL.createObjectURL(file);
+    const thumb = document.createElement('div');
+    thumb.className = 'preview-thumb';
+    thumb.innerHTML = `<img src="${url}" alt="preview"><span>${idx + 1}</span>`;
+    box.appendChild(thumb);
+  });
+}
+
+function startLiveClock() {
+  const rateEl = $('#rate');
+  if (!rateEl) return;
+
+  function tick() {
+    const nowStr = new Date().toLocaleTimeString('ru-RU', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    });
+    const ratePart = rate ? `1¥ = ${fmtRate(rate)} сум` : 'Курс не задан';
+    let clockSpan = rateEl.querySelector('#liveClock');
+    if (!clockSpan) {
+      rateEl.innerHTML = `${esc(ratePart)} · <span id="liveClock">${nowStr}</span>`;
+    } else {
+      rateEl.firstChild.textContent = `${ratePart} · `;
+      clockSpan.textContent = nowStr;
+    }
+  }
+
+  tick();
+  setInterval(tick, 1000);
+}
+
+async function callEdgeFunction(payload) {
+  const url = `${SUPABASE_URL}/functions/v1/${EDGE_FUNCTION_NAME}`;
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'apikey': SUPABASE_KEY,
+      'Authorization': `Bearer ${SUPABASE_KEY}`,
+    },
+    body: JSON.stringify({ ...payload, initData: tg.initData || '' }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || data.error) {
+    throw new Error(data.error || `Ошибка сервера (${resp.status})`);
+  }
+  return data;
+}
+
+async function uploadPhotoToStorage(file) {
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const path = `tmp/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext || 'jpg'}`;
+  const { error } = await db.storage.from('photos').upload(path, file, {
+    cacheControl: '60', upsert: false,
+  });
+  if (error) throw new Error('Ошибка загрузки фото в Supabase: ' + error.message);
+  const { data } = db.storage.from('photos').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+function setTab(nextTab) {
+  tab = nextTab;
+  const titles = { orders: 'Заказы', add: 'Добавить', publish: 'Публикация', stat: 'Прибыль' };
+  $('#title').textContent = titles[nextTab] || 'VΛNTR';
+  document.querySelectorAll('.tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.t === nextTab));
+  render();
+}
+
+function render() {
+  const view = $('#view');
+  if (!view) return;
+  if (tab === 'orders') renderOrders(view);
+  else if (tab === 'add') renderAdd(view);
+  else if (tab === 'publish') renderPublish(view);
+  else if (tab === 'stat') renderStat(view);
+}
+
+function renderOrders(view) {
+  view.innerHTML = `
+    <div class="subtabs">
+      <button class="subtab ${orderTab === 'todo' ? 'on' : ''}" data-ot="todo">В работе</button>
+      <button class="subtab ${orderTab === 'done' ? 'on' : ''}" data-ot="done">Выполнено</button>
+    </div>
+    <div class="card">
+      <div class="sec">
+        <div class="sec-ic">📦</div>
+        <div>
+          <div class="sec-t">${orderTab === 'todo' ? 'Активные заказы' : 'Завершённые заказы'}</div>
+          <div class="sec-s">Данные сохраняются локально и не сбрасываются при переключении вкладок</div>
+        </div>
+      </div>
+      <div class="empty">Раздел заказов готов.</div>
+    </div>
+  `;
+  view.querySelectorAll('.subtab').forEach(b => {
+    b.onclick = () => { orderTab = b.dataset.ot; renderOrders(view); };
+  });
+}
+
+function renderAdd(view) {
+  view.innerHTML = `
+    <div class="card">
+      <div class="sec">
+        <div class="sec-ic">⚡</div>
+        <div>
+          <div class="sec-t">Быстрый ввод</div>
+          <div class="sec-s">Введённые данные сохраняются при переходе в другие вкладки</div>
+        </div>
+      </div>
+      <label>Категория</label>
+      <input id="quickCat" placeholder="Например: Худи" value="${esc(formState.category)}">
+      <label>Цена (сум)</label>
+      <input id="quickPrice" inputmode="numeric" placeholder="180 000" value="${esc(formState.price)}">
+      <label>Ссылка на Pin-Duoduo</label>
+      <input id="quickLink" placeholder="https://..." value="${esc(formState.link)}">
+    </div>
+  `;
+  const catEl = $('#quickCat');
+  const priceEl = $('#quickPrice');
+  const linkEl = $('#quickLink');
+  catEl.oninput = () => { formState.category = catEl.value; saveFormState(); };
+  bindMoney(priceEl, () => { formState.price = priceEl.value; saveFormState(); });
+  linkEl.oninput = () => { formState.link = linkEl.value; saveFormState(); };
+}
+
+function renderPublish(view) {
+  view.innerHTML = `
+    <div class="subtabs">
+      <button class="subtab ${pubTab === 'card' ? 'on' : ''}" data-pt="card">Карточка</button>
+      <button class="subtab ${pubTab === 'colors' ? 'on' : ''}" data-pt="colors">Расцветки</button>
+      <button class="subtab ${pubTab === 'manage' ? 'on' : ''}" data-pt="manage">Правка и статус</button>
+      <button class="subtab ${pubTab === 'tpl' ? 'on' : ''}" data-pt="tpl">Шаблон</button>
+    </div>
+    <div id="pubBody"></div>
+  `;
+  view.querySelectorAll('.subtab').forEach(b => {
+    b.onclick = () => { pubTab = b.dataset.pt; renderPublish(view); };
+  });
+  const bodyEl = $('#pubBody');
+  if (pubTab === 'card') renderPubCard(bodyEl);
+  else if (pubTab === 'colors') renderPubColors(bodyEl);
+  else if (pubTab === 'manage') renderPubManage(bodyEl);
+  else if (pubTab === 'tpl') renderPubTemplate(bodyEl);
+}
+
+function renderPubCard(container) {
+  pubSizes.clear();
+  (formState.sizes || []).forEach(s => pubSizes.add(s));
+
+  const queueHtml = (formState.queue || []).length
+    ? formState.queue.map((q, idx) => `
+        <div class="item">
+          <div>
+            <div class="t">#${idx + 1} · ${esc(q.category || 'Без категории')} · ${esc(q.price || '0')} сум</div>
+            <div class="m">Время: ${esc(q.publishAt || 'Сразу')} · Размеры: ${esc((q.sizes || []).join(', ') || '—')}</div>
+          </div>
+        </div>
+      `).join('')
+    : '<div class="m">Очередь отложенных карточек пуста.</div>';
+
+  container.innerHTML = `
+    <div class="card">
+      <div class="sec">
+        <div class="sec-ic">🖼</div>
+        <div>
+          <div class="sec-t">Новая карточка товара</div>
+          <div class="sec-s">Поля и комментарии сохраняются при переходе между вкладками</div>
+        </div>
+      </div>
+
+      <input type="file" id="cardPhotoInput" class="file-input-hidden" accept="image/*">
+      <div class="file-drop" id="cardPhotoDrop">
+        <div class="file-drop-icon">📷</div>
+        <div class="file-drop-text">
+          <div class="file-drop-title">Фото товара</div>
+          <div class="file-drop-sub" id="cardPhotoLabel">Нажмите, чтобы выбрать фото</div>
+        </div>
+      </div>
+      <div class="preview-strip" id="cardPhotoPreview"></div>
+
+      <label>Категория (без #)</label>
+      <input id="pubCat" placeholder="Например: Футболки" value="${esc(formState.category)}">
+
+      <label>Цена (сум)</label>
+      <input id="pubPrice" inputmode="numeric" placeholder="160 000" value="${esc(formState.price)}">
+      <div class="price-hint" id="pubPriceHint"></div>
+
+      <label>Размеры в наличии</label>
+      <div class="size-row" id="pubSizeRow">
+        ${SIZES.map(sz => `<button type="button" class="size-chip ${pubSizes.has(sz) ? 'on' : ''}" data-sz="${sz}">${sz}</button>`).join('')}
+      </div>
+
+      <label>Ссылка на Pin-Duoduo (уйдёт только в группу «Товары»)</label>
+      <input id="pubLink" placeholder="https://mobile.yangkeduo.com/..." value="${esc(formState.link)}">
+
+      <div class="note">
+        <span>⏱</span>
+        <div>
+          <label class="row" style="gap:8px;margin:0;cursor:pointer;color:var(--text);">
+            <input type="checkbox" id="useTimerChk" style="width:auto;margin:0;" ${formState.useTimer ? 'checked' : ''}>
+            <span><b>Поставить на таймер</b> (отложенная отправка)</span>
+          </label>
+          <div id="timerBox" class="${formState.useTimer ? '' : 'hide'}" style="margin-top:8px;">
+            <label>Дата и время отправки</label>
+            <input type="datetime-local" id="publishAtInput" value="${esc(formState.publishAt)}">
+          </div>
+        </div>
+      </div>
+
+      <button class="main" id="publishBtn">${formState.useTimer ? 'Поставить по таймеру' : 'Опубликовать карточку'}</button>
+    </div>
+
+    <div class="card">
+      <div class="row sp">
+        <div class="sec-t">Очередь карточек (${(formState.queue || []).length})</div>
+        <div class="row">
+          <button class="ghost" id="addToQueueBtn">+ В очередь</button>
+          <button class="ghost" id="runQueueBtn">Запустить очередь</button>
+        </div>
+      </div>
+      <div class="m" style="margin-top:4px;">Отправка идёт по очереди с паузой 1.5 сек, чтобы не упереться в лимиты Telegram.</div>
+      <div style="margin-top:8px;">${queueHtml}</div>
+    </div>
+  `;
+
+  const fileInput = $('#cardPhotoInput');
+  const drop = $('#cardPhotoDrop');
+  const catEl = $('#pubCat');
+  const priceEl = $('#pubPrice');
+  const hintEl = $('#pubPriceHint');
+  const linkEl = $('#pubLink');
+  const useTimerChk = $('#useTimerChk');
+  const timerBox = $('#timerBox');
+  const publishAtInput = $('#publishAtInput');
+
+  function updatePriceHint() {
+    const val = Number(digits(priceEl.value));
+    if (!val) { hintEl.textContent = ''; return; }
+    hintEl.textContent = rate ? `≈ ${fmtRate(val / rate)} ¥ по курсу` : `Цена: ${fmt(val)} сум`;
+  }
+
+  updatePriceHint();
+  drop.onclick = () => fileInput.click();
+  fileInput.onchange = () => {
+    renderFilePreviews(fileInput, 'cardPhotoPreview', 'cardPhotoLabel', 'Нажмите, чтобы выбрать фото');
+    if (fileInput.files && fileInput.files[0]) lastPhoto = fileInput.files[0];
+  };
+  catEl.oninput = () => { formState.category = catEl.value; saveFormState(); };
+  linkEl.oninput = () => { formState.link = linkEl.value; saveFormState(); };
+  bindMoney(priceEl, () => { formState.price = priceEl.value; saveFormState(); updatePriceHint(); });
+  useTimerChk.onchange = () => {
+    formState.useTimer = useTimerChk.checked;
+    timerBox.classList.toggle('hide', !formState.useTimer);
+    $('#publishBtn').textContent = formState.useTimer ? 'Поставить по таймеру' : 'Опубликовать карточку';
+    saveFormState();
+  };
+  publishAtInput.onchange = () => { formState.publishAt = publishAtInput.value; saveFormState(); };
+
+  container.querySelectorAll('.size-chip').forEach(btn => {
+    btn.onclick = () => {
+      const sz = btn.dataset.sz;
+      if (pubSizes.has(sz)) { pubSizes.delete(sz); btn.classList.remove('on'); }
+      else { pubSizes.add(sz); btn.classList.add('on'); }
+      formState.sizes = [...pubSizes];
+      saveFormState();
+    };
+  });
+
+  $('#publishBtn').onclick = async () => {
+    const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : lastPhoto;
+    if (!file) return alertMsg('Выбери фото товара перед публикацией.');
+
+    const btn = $('#publishBtn');
+    btn.disabled = true;
+    const prevText = btn.textContent;
+    btn.textContent = 'Отправка…';
+
+    try {
+      const photoUrl = await uploadPhotoToStorage(file);
+      const isScheduled = formState.useTimer && Boolean(formState.publishAt);
+      const publishAtIso = isScheduled ? new Date(formState.publishAt).toISOString() : null;
+
+      const res = await callEdgeFunction({
+        action: isScheduled ? 'schedule' : 'publish',
+        status: isScheduled ? 'scheduled' : 'published',
+        publishAt: publishAtIso,
+        photoUrl,
+        category: catEl.value.trim(),
+        price: digits(priceEl.value),
+        sizes: [...pubSizes].join(', '),
+        link: linkEl.value.trim(),
+        template: postTemplate,
+      });
+
+      lastPublishedArticle = res.article || lastPublishedArticle;
+      fileInput.value = '';
+      lastPhoto = null;
+      renderFilePreviews(fileInput, 'cardPhotoPreview', 'cardPhotoLabel', 'Нажмите, чтобы выбрать фото');
+      clearCardDraftState();
+      renderPubCard(container);
+      alertMsg(res.message || 'Готово!');
+    } catch (err) {
+      alertMsg(err.message || 'Ошибка при отправке карточки');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  };
+
+  $('#addToQueueBtn').onclick = async () => {
+    const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : lastPhoto;
+    if (!file) return alertMsg('Сначала выбери фото товара.');
+    const addBtn = $('#addToQueueBtn');
+    addBtn.disabled = true;
+    try {
+      const photoUrl = await uploadPhotoToStorage(file);
+      formState.queue.push({
+        photoUrl,
+        category: catEl.value.trim(),
+        price: digits(priceEl.value),
+        sizes: [...pubSizes],
+        link: linkEl.value.trim(),
+        publishAt: formState.publishAt || 'Сразу при запуске',
+      });
+      saveFormState();
+      fileInput.value = '';
+      lastPhoto = null;
+      renderPubCard(container);
+      alertMsg('Карточка добавлена в очередь.');
+    } catch (err) {
+      alertMsg(err.message);
+    } finally {
+      addBtn.disabled = false;
+    }
+  };
+
+  $('#runQueueBtn').onclick = async () => {
+    if (!formState.queue.length) return alertMsg('Очередь пуста.');
+    const runBtn = $('#runQueueBtn');
+    runBtn.disabled = true;
+    try {
+      const items = [...formState.queue];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        await callEdgeFunction({
+          action: 'publish',
+          status: 'published',
+          photoUrl: item.photoUrl,
+          category: item.category,
+          price: item.price,
+          sizes: (item.sizes || []).join(', '),
+          link: item.link,
+          template: postTemplate,
+        });
+        formState.queue.shift();
+        saveFormState();
+        if (i < items.length - 1) await new Promise(r => setTimeout(r, 1500));
+      }
+      renderPubCard(container);
+      alertMsg('Все карточки из очереди отправлены!');
+    } catch (err) {
+      alertMsg('Остановка очереди: ' + (err.message || 'ошибка'));
+      renderPubCard(container);
+    } finally {
+      runBtn.disabled = false;
+    }
+  };
+}
+
+function renderPubColors(container) {
+  const defaultArt = formState.colorArticle || (lastPublishedArticle ? String(lastPublishedArticle) : '');
+  container.innerHTML = `
+    <div class="card">
+      <div class="sec">
+        <div class="sec-ic">🎨</div>
+        <div>
+          <div class="sec-t">Расцветки в комментарии</div>
+          <div class="sec-s">Текст и артикул не сбрасываются при переходе по вкладкам</div>
+        </div>
+      </div>
+
+      <label>Номер артикула (только цифры)</label>
+      <input id="colorArt" inputmode="numeric" placeholder="Например: 1" value="${esc(defaultArt)}">
+
+      <label>Комментарий / заметка к расцветке</label>
+      <input id="colorNote" placeholder="Например: чёрный, серый, олива" value="${esc(formState.colorNote)}">
+
+      <input type="file" id="colorPhotosInput" class="file-input-hidden" accept="image/*" multiple>
+      <div class="file-drop" id="colorPhotosDrop">
+        <div class="file-drop-icon">🌈</div>
+        <div class="file-drop-text">
+          <div class="file-drop-title">Фото расцветок</div>
+          <div class="file-drop-sub" id="colorPhotosLabel">Выберите одно или несколько фото</div>
+        </div>
+      </div>
+      <div class="preview-strip" id="colorPhotosPreview"></div>
+
+      <button class="main" id="sendColorsBtn">Отправить расцветки в комментарии</button>
+    </div>
+  `;
+
+  const artEl = $('#colorArt');
+  const noteEl = $('#colorNote');
+  const inputEl = $('#colorPhotosInput');
+  const dropEl = $('#colorPhotosDrop');
+
+  artEl.oninput = () => { formState.colorArticle = digits(artEl.value); artEl.value = formState.colorArticle; saveFormState(); };
+  noteEl.oninput = () => { formState.colorNote = noteEl.value; saveFormState(); };
+  dropEl.onclick = () => inputEl.click();
+  inputEl.onchange = () => renderFilePreviews(inputEl, 'colorPhotosPreview', 'colorPhotosLabel', 'Выберите одно или несколько фото');
+
+  $('#sendColorsBtn').onclick = async () => {
+    const articleNum = Number(digits(artEl.value));
+    const files = [...(inputEl.files || [])];
+    if (!articleNum) return alertMsg('Укажи номер артикула.');
+    if (!files.length) return alertMsg('Выбери хотя бы одно фото расцветки.');
+
+    const btn = $('#sendColorsBtn');
+    btn.disabled = true;
+    btn.textContent = 'Загрузка и отправка…';
+
+    try {
+      const urls = [];
+      for (const f of files) urls.push(await uploadPhotoToStorage(f));
+      await callEdgeFunction({ action: 'colors', article: articleNum, photos: urls });
+      inputEl.value = '';
+      formState.colorNote = '';
+      saveFormState();
+      renderPubColors(container);
+      alertMsg(`Расцветки к ${formatArtCode(articleNum)} отправлены!`);
+    } catch (err) {
+      alertMsg(err.message || 'Ошибка отправки расцветок');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Отправить расцветки в комментарии';
+    }
+  };
+}
+
+function renderPubManage(container) {
+  container.innerHTML = `
+    <div class="card">
+      <div class="sec">
+        <div class="sec-ic">✏️</div>
+        <div>
+          <div class="sec-t">Правка поста и статус</div>
+          <div class="sec-s">Редактируйте опубликованные посты и меняйте статус без удаления</div>
+        </div>
+      </div>
+
+      <label>Номер артикула (только цифры)</label>
+      <input id="editArt" inputmode="numeric" placeholder="Например: 1" value="${esc(formState.editArticle)}">
+
+      <label>Статус поста</label>
+      <select id="editStatus">
+        <option value="published" ${formState.editStatus === 'published' ? 'selected' : ''}>Опубликован</option>
+        <option value="scheduled" ${formState.editStatus === 'scheduled' ? 'selected' : ''}>По таймеру</option>
+        <option value="draft" ${formState.editStatus === 'draft' ? 'selected' : ''}>Черновик</option>
+        <option value="archived" ${formState.editStatus === 'archived' ? 'selected' : ''}>Архив</option>
+      </select>
+
+      <label>Новая категория</label>
+      <input id="editCat" placeholder="Например: Толстовки" value="${esc(formState.editCategory)}">
+
+      <label>Новая цена (сум)</label>
+      <input id="editPrice" inputmode="numeric" placeholder="190 000" value="${esc(formState.editPrice)}">
+
+      <label>Новые размеры</label>
+      <input id="editSizes" placeholder="M, L, XL" value="${esc(formState.editSizes)}">
+
+      <label>Новая ссылка на Pin-Duoduo</label>
+      <input id="editLink" placeholder="https://..." value="${esc(formState.editLink)}">
+
+      <button class="main" id="saveEditBtn">Сохранить правки и статус</button>
+    </div>
+
+    <div class="card">
+      <div class="row sp">
+        <div class="sec-t">Последние посты в базе</div>
+        <button class="ghost" id="refreshPostsBtn">Обновить</button>
+      </div>
+      <div id="postsListBox" style="margin-top:8px;">
+        <div class="m">Нажмите «Обновить», чтобы загрузить список постов.</div>
+      </div>
+    </div>
+  `;
+
+  const artEl = $('#editArt');
+  const statusEl = $('#editStatus');
+  const catEl = $('#editCat');
+  const priceEl = $('#editPrice');
+  const sizesEl = $('#editSizes');
+  const linkEl = $('#editLink');
+
+  artEl.oninput = () => { formState.editArticle = digits(artEl.value); artEl.value = formState.editArticle; saveFormState(); };
+  statusEl.onchange = () => { formState.editStatus = statusEl.value; saveFormState(); };
+  catEl.oninput = () => { formState.editCategory = catEl.value; saveFormState(); };
+  linkEl.oninput = () => { formState.editLink = linkEl.value; saveFormState(); };
+  bindMoney(priceEl, () => { formState.editPrice = priceEl.value; saveFormState(); });
+  sizesEl.oninput = () => { formState.editSizes = sizesEl.value; saveFormState(); };
+
+  $('#saveEditBtn').onclick = async () => {
+    const articleNum = Number(digits(artEl.value));
+    if (!articleNum) return alertMsg('Укажи номер артикула.');
+    const btn = $('#saveEditBtn');
+    btn.disabled = true;
+    btn.textContent = 'Сохранение…';
+
+    try {
+      const payload = { action: 'edit', article: articleNum, status: statusEl.value, template: postTemplate };
+      if (catEl.value.trim()) payload.category = catEl.value.trim();
+      if (digits(priceEl.value)) payload.price = digits(priceEl.value);
+      if (sizesEl.value.trim()) payload.sizes = sizesEl.value.trim();
+      if (linkEl.value.trim()) payload.link = linkEl.value.trim();
+      const res = await callEdgeFunction(payload);
+      alertMsg(res.message || 'Пост обновлён!');
+    } catch (err) {
+      alertMsg(err.message || 'Ошибка правки поста');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Сохранить правки и статус';
+    }
+  };
+
+  async function loadPosts() {
+    const box = $('#postsListBox');
+    box.innerHTML = '<div class="m">Загрузка…</div>';
+    try {
+      const res = await callEdgeFunction({ action: 'list_posts' });
+      postsList = res.posts || [];
+      if (!postsList.length) { box.innerHTML = '<div class="m">Постов пока нет.</div>'; return; }
+      box.innerHTML = postsList.map(p => `
+        <div class="item">
+          <div style="flex:1;">
+            <div class="t">${esc(formatArtCode(p.article))} · ${esc(p.category || '—')}</div>
+            <div class="m">Цена: ${esc(p.price ? fmt(p.price) + ' сум' : '—')} · Статус: <b>${esc(statusLabel(p.status))}</b></div>
+          </div>
+          <button class="ghost pick-post-btn" data-art="${p.article}">Править</button>
+        </div>
+      `).join('');
+      box.querySelectorAll('.pick-post-btn').forEach(b => {
+        b.onclick = () => {
+          const found = postsList.find(x => Number(x.article) === Number(b.dataset.art));
+          if (!found) return;
+          formState.editArticle = String(found.article);
+          formState.editCategory = found.category || '';
+          formState.editPrice = found.price ? fmtDigits(found.price) : '';
+          formState.editSizes = found.sizes || '';
+          formState.editLink = found.link || '';
+          formState.editStatus = found.status || 'published';
+          saveFormState();
+          renderPubManage(container);
+        };
+      });
+    } catch (err) {
+      box.innerHTML = `<div class="m" style="color:var(--bad);">${esc(err.message)}</div>`;
+    }
+  }
+
+  $('#refreshPostsBtn').onclick = loadPosts;
+}
+
+function renderPubTemplate(container) {
+  container.innerHTML = `
+    <div class="card">
+      <div class="sec">
+        <div class="sec-ic">📝</div>
+        <div>
+          <div class="sec-t">Шаблон публикации</div>
+          <div class="sec-s">Теги: {article}, {category}, {price}, {sizes}</div>
+        </div>
+      </div>
+      <textarea id="tplEditor">${esc(postTemplate)}</textarea>
+      <div class="row">
+        <button class="main" id="saveTplBtn">Сохранить шаблон</button>
+        <button class="ghost" id="resetTplBtn">Сброс</button>
+      </div>
+    </div>
+  `;
+  $('#saveTplBtn').onclick = () => {
+    postTemplate = $('#tplEditor').value.trim() || DEFAULT_TEMPLATE;
+    localStorage.setItem('post_template', postTemplate);
+    alertMsg('Шаблон сохранён.');
+  };
+  $('#resetTplBtn').onclick = () => {
+    postTemplate = DEFAULT_TEMPLATE;
+    localStorage.setItem('post_template', postTemplate);
+    $('#tplEditor').value = postTemplate;
+    alertMsg('Шаблон сброшен к стандартному.');
+  };
+}
+
+function renderStat(view) {
+  view.innerHTML = `
+    <div class="card">
+      <div class="sec">
+        <div class="sec-ic">💹</div>
+        <div>
+          <div class="sec-t">Курс юаня (${Y}) к суму</div>
+          <div class="sec-s">Используется для подсказки цены в карточке</div>
+        </div>
+      </div>
+      <label>Курс 1 ¥ в сумах</label>
+      <input id="rateInput" inputmode="decimal" placeholder="Например: 1780" value="${rate ? esc(String(rate)) : ''}">
+      <button class="main" id="saveRateBtn">Сохранить курс</button>
+    </div>
+  `;
+  $('#saveRateBtn').onclick = () => {
+    const num = Number(String($('#rateInput').value).replace(',', '.').replace(/[^\d.]/g, ''));
+    if (!num || num <= 0) return alertMsg('Введи корректный курс.');
+    rate = num;
+    localStorage.setItem('vantr_rate', String(rate));
+    alertMsg(`Курс обновлён: 1 ¥ = ${fmtRate(rate)} сум`);
+  };
+}
+
+$('#themeBtn').onclick = () => {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('theme', theme);
+  applyTheme();
+};
+
+document.querySelectorAll('.tabs .tab').forEach(b => {
+  b.onclick = () => setTab(b.dataset.t);
+});
+
+const savedRate = Number(localStorage.getItem('vantr_rate'));
+if (savedRate > 0) rate = savedRate;
+
+applyTheme();
+startLiveClock();
+setTab(tab);
+
+setInterval(() => {
+  callEdgeFunction({ action: 'process_due' }).catch(() => {});
+}, 30000);
 </script>
 
 </body>
