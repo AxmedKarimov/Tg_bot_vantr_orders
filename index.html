@@ -144,6 +144,7 @@ body {
   background:var(--ink-bg);
   padding:4px 10px;
   border-radius:20px;
+  cursor:pointer;
 }
 
 .cny {
@@ -206,10 +207,36 @@ body {
   align-items:center;
 }
 
+.sp {
+  justify-content:space-between;
+}
+
+.item {
+  display:flex;
+  gap:12px;
+  padding:12px 0;
+  border-top:1px solid var(--line);
+  align-items:center;
+}
+
+.item .t {
+  font-weight:700;
+  font-size:14px;
+}
+
+.item .m,
 .m {
   font-size:12px;
   color:var(--mute);
   margin-top:3px;
+}
+
+.chk {
+  width:24px;
+  height:24px;
+  accent-color:var(--ok);
+  cursor:pointer;
+  flex-shrink:0;
 }
 
 button.main {
@@ -465,6 +492,12 @@ label {
   background:var(--accent);
   color:var(--accent-t);
 }
+
+.divider {
+  border:0;
+  border-top:1px solid var(--line);
+  margin:16px 0;
+}
 </style>
 </head>
 
@@ -517,6 +550,8 @@ const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛО
 
 const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
 const Y = '<span class="cny">¥</span>';
+const ORDERS_KEY = 'vantr_orders_v1';
+const DRAFT_KEY = 'vantr_draft_v1';
 
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : {
   ready: () => {},
@@ -535,17 +570,29 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = s => document.querySelector(s);
 
 let tab = 'orders';
-let pubTab = 'card';
-let rate = Number(localStorage.getItem('vantr_rate') || 0) || 0;
+let orderFilter = 'todo'; // 'todo' = не заказано, 'done' = заказано
+let pubSub = 'card'; // 'card' или 'tpl'
+let rate = Number(localStorage.getItem('vantr_rate_auto') || 0) || 0;
 let lastPublishedArticle = null;
 let postTemplate = localStorage.getItem('post_template') || DEFAULT_TEMPLATE;
 const pubSizes = new Set();
 let theme = localStorage.getItem('theme') || 'dark';
 
+let orders = JSON.parse(localStorage.getItem(ORDERS_KEY) || '[]');
+let draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
+
 const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
 if (!me || !ADMIN_IDS.includes(Number(me.id))) {
   document.body.innerHTML = '<div class="empty">Нет доступа</div>';
   throw new Error('denied');
+}
+
+function saveOrders() {
+  localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+}
+
+function saveDraft() {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
 }
 
 function applyTheme() {
@@ -580,10 +627,46 @@ function alertMsg(message) {
   else alert(message);
 }
 
-function updateRateBadge() {
-  const rateEl = $('#rate');
-  if (!rateEl) return;
-  rateEl.textContent = rate ? `Курс: 1¥ = ${fmtRate(rate)} сум` : 'Курс не задан';
+function renderRateBadge() {
+  const el = $('#rate');
+  if (!el) return;
+  if (rate > 0) {
+    el.innerHTML = `Автокурс: 1${Y} = <b>${fmtRate(rate)}</b> сум · обновить`;
+  } else {
+    el.innerHTML = `Автокурс загружается… · обновить`;
+  }
+}
+
+// Автоматическое получение курса CNY -> UZS из открытых источников
+async function fetchAutoRate() {
+  renderRateBadge();
+  const sources = [
+    async () => {
+      const r = await fetch('https://open.er-api.com/v6/latest/CNY');
+      const j = await r.json();
+      const v = Number(j && j.rates && j.rates.UZS);
+      return v > 100 ? v : 0;
+    },
+    async () => {
+      const r = await fetch('https://api.exchangerate-api.com/v4/latest/CNY');
+      const j = await r.json();
+      const v = Number(j && j.rates && j.rates.UZS);
+      return v > 100 ? v : 0;
+    },
+  ];
+
+  for (const fn of sources) {
+    try {
+      const val = await fn();
+      if (val > 0) {
+        rate = val;
+        localStorage.setItem('vantr_rate_auto', String(rate));
+        renderRateBadge();
+        return;
+      }
+    } catch (_) {}
+  }
+  renderRateBadge();
 }
 
 function renderFilePreviews(inputEl, previewContainerId, dropLabelId, emptyText) {
@@ -656,28 +739,139 @@ function setTab(nextTab) {
 function render() {
   const view = $('#view');
   if (!view) return;
-  if (tab === 'orders') view.innerHTML = '<div class="card"><div class="empty">Раздел заказов</div></div>';
-  else if (tab === 'add') view.innerHTML = '<div class="card"><div class="empty">Раздел добавления</div></div>';
+  if (tab === 'orders') renderOrders(view);
+  else if (tab === 'add') renderAdd(view);
   else if (tab === 'publish') renderPublish(view);
   else if (tab === 'stat') renderStat(view);
 }
 
+// 1. ВКЛАДКА «ЗАКАЗЫ»: «Не заказано» и «Заказано»
+function renderOrders(view) {
+  const filtered = orders.filter(o => orderFilter === 'done' ? Boolean(o.ordered) : !o.ordered);
+
+  view.innerHTML = `
+    <div class="subtabs">
+      <button class="subtab ${orderFilter === 'todo' ? 'on' : ''}" data-f="todo">Не заказано (${orders.filter(x => !x.ordered).length})</button>
+      <button class="subtab ${orderFilter === 'done' ? 'on' : ''}" data-f="done">Заказано (${orders.filter(x => x.ordered).length})</button>
+    </div>
+
+    <div class="card">
+      <div class="sec">
+        <div class="sec-ic">📦</div>
+        <div>
+          <div class="sec-t">${orderFilter === 'todo' ? 'Не заказано' : 'Заказано'}</div>
+          <div class="sec-s">Отмечайте галочкой, когда заказ оформлен</div>
+        </div>
+      </div>
+
+      ${filtered.length ? filtered.map(o => `
+        <div class="item">
+          <input type="checkbox" class="chk" data-id="${esc(o.id)}" ${o.ordered ? 'checked' : ''}>
+          <div style="flex:1;min-width:0;">
+            <div class="t">${esc(o.title || 'Без названия')}</div>
+            <div class="m">Цена: ${o.priceSum ? fmt(o.priceSum) + ' сум' : '—'}${o.client ? ' · ' + esc(o.client) : ''}</div>
+          </div>
+          <button class="ghost del-order" data-id="${esc(o.id)}">✕</button>
+        </div>
+      `).join('') : '<div class="empty">Пока пусто</div>'}
+    </div>
+  `;
+
+  view.querySelectorAll('.subtab').forEach(b => {
+    b.onclick = () => {
+      orderFilter = b.dataset.f;
+      renderOrders(view);
+    };
+  });
+
+  view.querySelectorAll('.chk').forEach(chk => {
+    chk.onchange = () => {
+      const item = orders.find(x => String(x.id) === String(chk.dataset.id));
+      if (!item) return;
+      item.ordered = chk.checked;
+      saveOrders();
+      renderOrders(view);
+    };
+  });
+
+  view.querySelectorAll('.del-order').forEach(btn => {
+    btn.onclick = () => {
+      orders = orders.filter(x => String(x.id) !== String(btn.dataset.id));
+      saveOrders();
+      renderOrders(view);
+    };
+  });
+}
+
+// 2. ВКЛАДКА «ДОБАВИТЬ»: добавление заказа в «Не заказано»
+function renderAdd(view) {
+  view.innerHTML = `
+    <div class="card">
+      <div class="sec">
+        <div class="sec-ic">➕</div>
+        <div>
+          <div class="sec-t">Добавить заказ</div>
+          <div class="sec-s">Попадёт в список «Не заказано»</div>
+        </div>
+      </div>
+
+      <label>Товар / артикул</label>
+      <input id="ordTitle" placeholder="Например: N°00001 Худи XL">
+
+      <label>Цена (сум)</label>
+      <input id="ordPrice" inputmode="numeric" placeholder="180 000">
+
+      <label>Клиент / примечание</label>
+      <input id="ordClient" placeholder="Имя или контакт">
+
+      <button class="main" id="addOrderBtn">Добавить в заказы</button>
+    </div>
+  `;
+
+  const priceEl = $('#ordPrice');
+  bindMoney(priceEl);
+
+  $('#addOrderBtn').onclick = () => {
+    const titleVal = $('#ordTitle').value.trim();
+    const priceVal = Number(digits(priceEl.value) || 0);
+    const clientVal = $('#ordClient').value.trim();
+    if (!titleVal) return alertMsg('Введи название товара или артикул.');
+
+    orders.unshift({
+      id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      title: titleVal,
+      priceSum: priceVal,
+      client: clientVal,
+      ordered: false,
+    });
+    saveOrders();
+    $('#ordTitle').value = '';
+    priceEl.value = '';
+    $('#ordClient').value = '';
+    alertMsg('Добавлено в «Не заказано»');
+    setTab('orders');
+  };
+}
+
+// 3. ВКЛАДКА «ПУБЛИКАЦИЯ»: карточка + расцветки внизу карточки (как было)
 function renderPublish(view) {
   view.innerHTML = `
     <div class="subtabs">
-      <button class="subtab ${pubTab === 'card' ? 'on' : ''}" data-pt="card">Карточка</button>
-      <button class="subtab ${pubTab === 'colors' ? 'on' : ''}" data-pt="colors">Расцветки</button>
-      <button class="subtab ${pubTab === 'tpl' ? 'on' : ''}" data-pt="tpl">Шаблон</button>
+      <button class="subtab ${pubSub === 'card' ? 'on' : ''}" data-ps="card">Карточка</button>
+      <button class="subtab ${pubSub === 'tpl' ? 'on' : ''}" data-ps="tpl">Шаблон</button>
     </div>
-    <div id="pubBody"></div>
+    <div id="pubArea"></div>
   `;
+
   view.querySelectorAll('.subtab').forEach(b => {
-    b.onclick = () => { pubTab = b.dataset.pt; renderPublish(view); };
+    b.onclick = () => {
+      pubSub = b.dataset.ps;
+      renderPublish(view);
+    };
   });
-  const bodyEl = $('#pubBody');
-  if (pubTab === 'card') renderPubCard(bodyEl);
-  else if (pubTab === 'colors') renderPubColors(bodyEl);
-  else if (pubTab === 'tpl') renderPubTemplate(bodyEl);
+
+  if (pubSub === 'card') renderPubCard($('#pubArea'));
+  else renderPubTpl($('#pubArea'));
 }
 
 function renderPubCard(container) {
@@ -686,8 +880,8 @@ function renderPubCard(container) {
       <div class="sec">
         <div class="sec-ic">🖼</div>
         <div>
-          <div class="sec-t">Новая карточка товара</div>
-          <div class="sec-s">Отправка в канал и группу «Товары»</div>
+          <div class="sec-t">Карточка товара</div>
+          <div class="sec-s">Публикация в канал и группу «Товары»</div>
         </div>
       </div>
 
@@ -717,6 +911,31 @@ function renderPubCard(container) {
       <input id="pubLink" placeholder="https://mobile.yangkeduo.com/...">
 
       <button class="main" id="publishBtn">Опубликовать карточку</button>
+
+      <hr class="divider">
+
+      <div class="sec" style="margin-bottom:8px;">
+        <div class="sec-ic">🎨</div>
+        <div>
+          <div class="sec-t">Расцветки (в комментарии к посту)</div>
+          <div class="sec-s">Укажите номер артикула и выберите фото палитры</div>
+        </div>
+      </div>
+
+      <label>Номер артикула (только цифры)</label>
+      <input id="colorArt" inputmode="numeric" placeholder="Например: 1" value="${lastPublishedArticle ? esc(String(lastPublishedArticle)) : ''}">
+
+      <input type="file" id="colorPhotosInput" class="file-input-hidden" accept="image/*" multiple>
+      <div class="file-drop" id="colorPhotosDrop">
+        <div class="file-drop-icon">🌈</div>
+        <div class="file-drop-text">
+          <div class="file-drop-title">Фото расцветок</div>
+          <div class="file-drop-sub" id="colorPhotosLabel">Выберите одно или несколько фото</div>
+        </div>
+      </div>
+      <div class="preview-strip" id="colorPhotosPreview"></div>
+
+      <button class="ghost" style="width:100%;padding:12px;font-weight:700;" id="sendColorsBtn">Отправить расцветки</button>
     </div>
   `;
 
@@ -728,7 +947,7 @@ function renderPubCard(container) {
   function updatePriceHint() {
     const val = Number(digits(priceEl.value));
     if (!val) { hintEl.textContent = ''; return; }
-    hintEl.textContent = rate ? `≈ ${fmtRate(val / rate)} ¥ по курсу` : `Цена: ${fmt(val)} сум`;
+    hintEl.textContent = rate > 0 ? `≈ ${fmtRate(val / rate)} ${Y.replace('<span class="cny">¥</span>', '¥')} по автокурсу` : `Цена: ${fmt(val)} сум`;
   }
 
   drop.onclick = () => fileInput.click();
@@ -764,6 +983,8 @@ function renderPubCard(container) {
       });
 
       lastPublishedArticle = res.article || lastPublishedArticle;
+      if ($('#colorArt') && res.article) $('#colorArt').value = String(res.article);
+
       fileInput.value = '';
       $('#pubCat').value = '';
       priceEl.value = '';
@@ -780,71 +1001,42 @@ function renderPubCard(container) {
       btn.textContent = 'Опубликовать карточку';
     }
   };
-}
 
-function renderPubColors(container) {
-  container.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">🎨</div>
-        <div>
-          <div class="sec-t">Расцветки в комментарии</div>
-          <div class="sec-s">Отправка фото палитры к посту</div>
-        </div>
-      </div>
+  const colorArtEl = $('#colorArt');
+  const colorInputEl = $('#colorPhotosInput');
+  const colorDropEl = $('#colorPhotosDrop');
 
-      <label>Номер артикула (только цифры)</label>
-      <input id="colorArt" inputmode="numeric" placeholder="Например: 1" value="${lastPublishedArticle ? esc(String(lastPublishedArticle)) : ''}">
-
-      <input type="file" id="colorPhotosInput" class="file-input-hidden" accept="image/*" multiple>
-      <div class="file-drop" id="colorPhotosDrop">
-        <div class="file-drop-icon">🌈</div>
-        <div class="file-drop-text">
-          <div class="file-drop-title">Фото расцветок</div>
-          <div class="file-drop-sub" id="colorPhotosLabel">Выберите одно или несколько фото</div>
-        </div>
-      </div>
-      <div class="preview-strip" id="colorPhotosPreview"></div>
-
-      <button class="main" id="sendColorsBtn">Отправить расцветки</button>
-    </div>
-  `;
-
-  const artEl = $('#colorArt');
-  const inputEl = $('#colorPhotosInput');
-  const dropEl = $('#colorPhotosDrop');
-
-  artEl.oninput = () => { artEl.value = digits(artEl.value); };
-  dropEl.onclick = () => inputEl.click();
-  inputEl.onchange = () => renderFilePreviews(inputEl, 'colorPhotosPreview', 'colorPhotosLabel', 'Выберите одно или несколько фото');
+  colorArtEl.oninput = () => { colorArtEl.value = digits(colorArtEl.value); };
+  colorDropEl.onclick = () => colorInputEl.click();
+  colorInputEl.onchange = () => renderFilePreviews(colorInputEl, 'colorPhotosPreview', 'colorPhotosLabel', 'Выберите одно или несколько фото');
 
   $('#sendColorsBtn').onclick = async () => {
-    const articleNum = Number(digits(artEl.value));
-    const files = [...(inputEl.files || [])];
+    const articleNum = Number(digits(colorArtEl.value));
+    const files = [...(colorInputEl.files || [])];
     if (!articleNum) return alertMsg('Укажи номер артикула.');
     if (!files.length) return alertMsg('Выбери хотя бы одно фото расцветки.');
 
-    const btn = $('#sendColorsBtn');
-    btn.disabled = true;
-    btn.textContent = 'Отправка…';
+    const cBtn = $('#sendColorsBtn');
+    cBtn.disabled = true;
+    cBtn.textContent = 'Отправка расцветок…';
 
     try {
       const urls = [];
       for (const f of files) urls.push(await uploadPhotoToStorage(f));
       await callEdgeFunction({ action: 'colors', article: articleNum, photos: urls });
-      inputEl.value = '';
-      renderFilePreviews(inputEl, 'colorPhotosPreview', 'colorPhotosLabel', 'Выберите одно или несколько фото');
+      colorInputEl.value = '';
+      renderFilePreviews(colorInputEl, 'colorPhotosPreview', 'colorPhotosLabel', 'Выберите одно или несколько фото');
       alertMsg('Расцветки отправлены!');
     } catch (err) {
       alertMsg(err.message || 'Ошибка отправки расцветок');
     } finally {
-      btn.disabled = false;
-      btn.textContent = 'Отправить расцветки';
+      cBtn.disabled = false;
+      cBtn.textContent = 'Отправить расцветки';
     }
   };
 }
 
-function renderPubTemplate(container) {
+function renderPubTpl(container) {
   container.innerHTML = `
     <div class="card">
       <div class="sec">
@@ -874,29 +1066,36 @@ function renderPubTemplate(container) {
   };
 }
 
+// 4. ВКЛАДКА «ПРИБЫЛЬ»
 function renderStat(view) {
+  const totalOrderedSum = orders.filter(o => o.ordered).reduce((acc, x) => acc + (Number(x.priceSum) || 0), 0);
+  const totalPendingSum = orders.filter(o => !o.ordered).reduce((acc, x) => acc + (Number(x.priceSum) || 0), 0);
+
   view.innerHTML = `
     <div class="card">
       <div class="sec">
-        <div class="sec-ic">💹</div>
+        <div class="sec-ic">📊</div>
         <div>
-          <div class="sec-t">Курс юаня (${Y}) к суму</div>
-          <div class="sec-s">Подсказка цены при заполнении карточки</div>
+          <div class="sec-t">Сводка по заказам</div>
+          <div class="sec-s">Автокурс: ${rate > 0 ? '1¥ = ' + fmtRate(rate) + ' сум' : 'загружается'}</div>
         </div>
       </div>
-      <label>Курс 1 ¥ в сумах</label>
-      <input id="rateInput" inputmode="decimal" placeholder="Например: 1780" value="${rate ? esc(String(rate)) : ''}">
-      <button class="main" id="saveRateBtn">Сохранить курс</button>
+      <div class="item">
+        <div style="flex:1;">
+          <div class="t">Сумма «Заказано»</div>
+          <div class="m">Подтверждённые к выкупу</div>
+        </div>
+        <b>${fmt(totalOrderedSum)} сум</b>
+      </div>
+      <div class="item">
+        <div style="flex:1;">
+          <div class="t">Сумма «Не заказано»</div>
+          <div class="m">Ожидают заказа</div>
+        </div>
+        <b>${fmt(totalPendingSum)} сум</b>
+      </div>
     </div>
   `;
-  $('#saveRateBtn').onclick = () => {
-    const num = Number(String($('#rateInput').value).replace(',', '.').replace(/[^\d.]/g, ''));
-    if (!num || num <= 0) return alertMsg('Введи корректный курс.');
-    rate = num;
-    localStorage.setItem('vantr_rate', String(rate));
-    updateRateBadge();
-    alertMsg(`Курс сохранён: 1 ¥ = ${fmtRate(rate)} сум`);
-  };
 }
 
 $('#themeBtn').onclick = () => {
@@ -905,12 +1104,17 @@ $('#themeBtn').onclick = () => {
   applyTheme();
 };
 
+$('#rate').onclick = () => {
+  fetchAutoRate();
+};
+
 document.querySelectorAll('.tabs .tab').forEach(b => {
   b.onclick = () => setTab(b.dataset.t);
 });
 
 applyTheme();
-updateRateBadge();
+renderRateBadge();
+fetchAutoRate();
 setTab(tab);
 </script>
 
