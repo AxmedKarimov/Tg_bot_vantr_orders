@@ -21,7 +21,7 @@ const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛО
 📩 Оформить заказ: @VANTERSHOPsupport`;
 
 const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
-const Y = '<span class="cny">¥</span>'; // красный значок юаня
+const Y = '<span class="cny">¥</span>';
 
 const tg = window.Telegram.WebApp;
 tg.ready();
@@ -43,6 +43,8 @@ let lastPhoto = null;
 let lastPublishedArticle = null;
 let postTemplate = localStorage.getItem('post_template') || DEFAULT_TEMPLATE;
 const pubSizes = new Set();
+let schedItems = [];
+let editArticle = null;
 let theme = localStorage.getItem('theme') || 'dark';
 
 const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
@@ -50,6 +52,24 @@ const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
 if (!me || !ADMIN_IDS.includes(me.id)) {
   document.body.innerHTML = '<div class="empty">Нет доступа</div>';
   throw new Error('denied');
+}
+
+/* ---------- КОЛЬЦО К ФУНКЦИИ ---------- */
+async function callFn(action, payload = {}) {
+  const { data, error } = await db.functions.invoke('publish-card', {
+    body: { action, ...payload, initData: tg.initData }
+  });
+
+  if (error) {
+    let message = error.message || 'Ошибка запроса';
+    try {
+      const r = await error.context.json();
+      message = r.error || message;
+    } catch (_) {}
+    throw new Error(message);
+  }
+  if (data && data.error) throw new Error(data.error);
+  return data || {};
 }
 
 /* ---------- ТЕМА (день / ночь) ---------- */
@@ -82,7 +102,6 @@ function fmtDigits(s) {
   return d ? Number(d).toLocaleString('ru-RU') : '';
 }
 
-// поле суммы: сразу ставит пробелы между тысячами (160 000)
 function bindMoney(el, onChange) {
   if (!el) return;
   el.addEventListener('input', () => {
@@ -110,10 +129,7 @@ function renderFilePreviews(inputEl, previewContainerId, dropLabelId, emptyText)
   const drop = inputEl.closest('.file-drop') || document.querySelector(`[data-for="${inputEl.id}"]`);
 
   if (!files.length) {
-    if (box) {
-      box.innerHTML = '';
-      box.classList.add('hide');
-    }
+    if (box) { box.innerHTML = ''; box.classList.add('hide'); }
     if (label) label.textContent = emptyText;
     if (drop) drop.classList.remove('has-file');
     return;
@@ -168,6 +184,19 @@ function renderTemplatePreview(tpl, sample = {}) {
   return html;
 }
 
+function toLocalInput(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function fmtDuration(ms) {
+  const m = Math.max(1, Math.round(ms / 60000));
+  if (m < 60) return m + ' мин';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + ' ч ' + (m % 60) + ' мин';
+  return Math.floor(h / 24) + ' д ' + (h % 24) + ' ч';
+}
+
 /* ---------- ФОТО: сжатие и загрузка ---------- */
 function compressImage(file, max, quality) {
   return new Promise((resolve, reject) => {
@@ -197,7 +226,6 @@ function compressImage(file, max, quality) {
   });
 }
 
-// kind: 'post' (для публикации, удаляется после отправки) или 'item' (фото товара в заказе, лёгкое)
 async function uploadFile(file, kind = 'post') {
   if (!file) return null;
 
@@ -227,36 +255,7 @@ async function removeUploaded(names) {
   } catch (_) {}
 }
 
-/* ---------- ШАБЛОН ---------- */
-async function loadTemplate() {
-  try {
-    const { data, error } = await db
-      .from('settings')
-      .select('value')
-      .eq('key', 'post_template')
-      .maybeSingle();
-
-    if (!error && data?.value) {
-      postTemplate = data.value;
-      localStorage.setItem('post_template', postTemplate);
-    }
-  } catch (_) {}
-}
-
-async function saveTemplateToDb(newTpl) {
-  const clean = newTpl.trim() || DEFAULT_TEMPLATE;
-  postTemplate = clean;
-  localStorage.setItem('post_template', clean);
-
-  const { error } = await db
-    .from('settings')
-    .upsert({ key: 'post_template', value: clean }, { onConflict: 'key' });
-
-  if (error) throw error;
-}
-
 /* ---------- КУРС ЮАНЯ ---------- */
-// 1) официальный курс ЦБ Узбекистана; 2) запасной источник
 async function fetchCbuRate() {
   const iso = new Date().toISOString().slice(0, 10);
   const r = await fetch('https://cbu.uz/ru/arkhiv-kursov-valyut/json/CNY/' + iso + '/');
@@ -288,7 +287,6 @@ async function loadRate() {
   let src = '';
 
   try { r = await fetchCbuRate(); src = 'ЦБ'; } catch (_) {}
-
   if (!r) {
     try { r = await fetchMarketRate(); src = 'авто'; } catch (_) {}
   }
@@ -311,22 +309,19 @@ async function loadRate() {
 
 /* ---------- ДАННЫЕ ---------- */
 async function loadData() {
-  const c = await db.from('clients').select('*').order('id');
-  clients = c.data || [];
-
-  const o = await db
-    .from('orders')
-    .select('*, items(*)')
-    .order('id', { ascending: false });
-
-  orders = o.data || [];
+  try {
+    const data = await callFn('orders');
+    clients = data.clients || [];
+    orders = data.orders || [];
+  } catch (e) {
+    alertMsg('Не удалось загрузить заказы: ' + e.message);
+  }
   render();
 }
 
 function clientName(id) {
   const c = clients.find(x => x.id === id);
   if (!c) return 'Клиент';
-
   return c.own_name ||
     (c.username ? '@' + c.username : 'Клиент ' + c.id);
 }
@@ -344,21 +339,13 @@ function render() {
     title.textContent = 'Заказы';
     view.innerHTML = `
       <div class="subtabs">
-        <button class="subtab ${orderTab === 'todo' ? 'on' : ''}" data-order-tab="todo">
-          Нужно заказать
-        </button>
-        <button class="subtab ${orderTab === 'done' ? 'on' : ''}" data-order-tab="done">
-          Заказано
-        </button>
+        <button class="subtab ${orderTab === 'todo' ? 'on' : ''}" data-order-tab="todo">Нужно заказать</button>
+        <button class="subtab ${orderTab === 'done' ? 'on' : ''}" data-order-tab="done">Заказано</button>
       </div>
       ${listHtml(orderTab === 'done')}
     `;
-
     view.querySelectorAll('[data-order-tab]').forEach(b => {
-      b.onclick = () => {
-        orderTab = b.dataset.orderTab;
-        render();
-      };
+      b.onclick = () => { orderTab = b.dataset.orderTab; render(); };
     });
   }
 
@@ -372,6 +359,7 @@ function render() {
     title.textContent = 'Публикация';
     view.innerHTML = publishHtml();
     bindPublish();
+    refreshScheduled();
   }
 
   if (tab === 'stat') {
@@ -388,7 +376,6 @@ function listHtml(done) {
   orders.forEach(o => {
     const its = (o.items || []).filter(i => !!i.ordered === done);
     if (!its.length) return;
-
     const qty = its.reduce((s, i) => s + (Number(i.qty) || 0), 0);
 
     html += `
@@ -406,9 +393,7 @@ function listHtml(done) {
           <div style="flex:1">
             <div class="t">${esc(i.title)} ×${i.qty}</div>
             <div class="m">Размер: ${esc(i.size)} · Цвет: ${esc(i.color)}</div>
-            <div class="m">
-              Закупка ${fmt(i.cost_cny)} ${Y} · Клиенту ${fmt(i.price_uzs)} сум
-            </div>
+            <div class="m">Закупка ${fmt(i.cost_cny)} ${Y} · Клиенту ${fmt(i.price_uzs)} сум</div>
             <div class="row" style="margin-top:6px">
               <button class="ghost" onclick="editItem(${i.id})">Изменить</button>
               <button class="ghost" onclick="delItem(${i.id})">Удалить</button>
@@ -428,21 +413,22 @@ function listHtml(done) {
 }
 
 async function toggle(id, val) {
-  const { error } = await db.from('items')
-    .update({ ordered: val })
-    .eq('id', id);
-
-  if (error) return alertMsg(error.message);
-  await loadData();
+  try {
+    await callFn('toggleItem', { id, ordered: val });
+    await loadData();
+  } catch (e) {
+    alertMsg(e.message);
+  }
 }
 
 async function delItem(id) {
-  if (!confirm('Удалить позицию?')) return;
-
-  const { error } = await db.from('items').delete().eq('id', id);
-  if (error) return alertMsg(error.message);
-
-  await loadData();
+  if (!(await askConfirm('Удалить позицию?'))) return;
+  try {
+    await callFn('deleteItem', { id });
+    await loadData();
+  } catch (e) {
+    alertMsg(e.message);
+  }
 }
 
 /* ---------- СТАТИСТИКА ---------- */
@@ -469,19 +455,10 @@ function statHtml() {
       <div class="conv">≈ ${rate ? fmt(profit / rate) : '—'} ${Y}</div>
     </div>
     <div class="g2">
-      <div class="card">
-        <label>Выручка</label>
-        <div><b>${fmt(revUzs)}</b> сум</div>
-      </div>
-      <div class="card">
-        <label>Закупка</label>
-        <div><b>${fmt(costCny)}</b> ${Y}</div>
-      </div>
+      <div class="card"><label>Выручка</label><div><b>${fmt(revUzs)}</b> сум</div></div>
+      <div class="card"><label>Закупка</label><div><b>${fmt(costCny)}</b> ${Y}</div></div>
     </div>
-    <div class="card">
-      <label>Штук заказано</label>
-      <div class="big">${n}</div>
-    </div>
+    <div class="card"><label>Штук заказано</label><div class="big">${n}</div></div>
     <div class="card">
       <label>Калькулятор</label>
       <input id="cc" type="number" inputmode="decimal" placeholder="Сумма в юанях">
@@ -494,13 +471,10 @@ function statHtml() {
 
 function bindStatCalc() {
   $('#cc')?.addEventListener('input', () => {
-    $('#cr').textContent =
-      '= ' + fmt((+$('#cc').value || 0) * rate) + ' сум';
+    $('#cr').textContent = '= ' + fmt((+$('#cc').value || 0) * rate) + ' сум';
   });
-
   bindMoney($('#cu'), () => {
-    $('#cr2').innerHTML =
-      '= ' + (rate ? ((+digits($('#cu').value) || 0) / rate).toFixed(1) : 0) + ' ' + Y;
+    $('#cr2').innerHTML = '= ' + (rate ? ((+digits($('#cu').value) || 0) / rate).toFixed(1) : 0) + ' ' + Y;
   });
 }
 
@@ -541,39 +515,22 @@ function formHtml() {
       <input id="ti" placeholder="Джинсы">
 
       <div class="g2">
-        <div>
-          <label>Размер</label>
-          <input id="sz">
-        </div>
-        <div>
-          <label>Цвет</label>
-          <input id="co">
-        </div>
+        <div><label>Размер</label><input id="sz"></div>
+        <div><label>Цвет</label><input id="co"></div>
       </div>
 
       <div class="g2">
-        <div>
-          <label>Кол-во</label>
-          <input id="qt" type="number" value="1" min="1">
-        </div>
+        <div><label>Кол-во</label><input id="qt" type="number" value="1" min="1"></div>
         <div></div>
       </div>
 
       <div class="g2">
-        <div>
-          <label>Закупка, ${Y} за шт</label>
-          <input id="cy" type="number" inputmode="decimal">
-        </div>
-        <div>
-          <label>Клиенту, сум за шт</label>
-          <input id="pu" inputmode="numeric" placeholder="160 000">
-        </div>
+        <div><label>Закупка, ${Y} за шт</label><input id="cy" type="number" inputmode="decimal"></div>
+        <div><label>Клиенту, сум за шт</label><input id="pu" inputmode="numeric" placeholder="160 000"></div>
       </div>
 
       <div class="conv" id="hn">Закупка ≈ 0 сум</div>
-      <button class="ghost" style="margin-top:10px;width:100%" id="more">
-        + Добавить в список (ещё размер/цвет)
-      </button>
+      <button class="ghost" style="margin-top:10px;width:100%" id="more">+ Добавить в список (ещё размер/цвет)</button>
     </div>
 
     <div id="dr"></div>
@@ -591,15 +548,12 @@ function bindForm() {
   };
 
   $('#cy').oninput = () => {
-    $('#hn').textContent =
-      'Закупка ≈ ' + fmt((+$('#cy').value || 0) * rate) + ' сум за шт';
+    $('#hn').textContent = 'Закупка ≈ ' + fmt((+$('#cy').value || 0) * rate) + ' сум за шт';
   };
 
   bindMoney($('#pu'));
-
   $('#more').onclick = pushDraft;
   $('#save').onclick = saveOrder;
-
   drawDraft();
 }
 
@@ -630,7 +584,6 @@ async function pushDraft() {
     $('#qt').value = 1;
     $('#ph').value = '';
     renderFilePreviews($('#ph'), 'phPreview', 'phLabel', 'Нажми, чтобы загрузить картинку');
-
     drawDraft();
   } catch (e) {
     alertMsg('Ошибка загрузки фото: ' + e.message);
@@ -640,7 +593,6 @@ async function pushDraft() {
 function drawDraft() {
   const d = $('#dr');
   if (!d) return;
-
   d.innerHTML = draft.map((x, k) => `
     <div class="card row sp">
       <div>
@@ -658,6 +610,7 @@ function removeDraft(k) {
 }
 
 async function saveOrder() {
+  const btn = $('#save');
   try {
     if ($('#ti').value.trim()) await pushDraft();
 
@@ -666,39 +619,27 @@ async function saveOrder() {
       return;
     }
 
-    let cid = +$('#cl').value;
+    const cid = +$('#cl').value;
+    let newClient = null;
 
     if (!cid) {
       const un = $('#un').value.replace('@', '').trim();
       const on = $('#on').value.trim();
-
       if (!un && !on) {
         alertMsg('Укажи ник или имя клиента');
         return;
       }
-
-      const { data, error } = await db.from('clients')
-        .insert({ username: un || null, own_name: on || null })
-        .select()
-        .single();
-
-      if (error) throw error;
-      cid = data.id;
+      newClient = { username: un, ownName: on };
     }
 
-    const { data: order, error: orderError } = await db
-      .from('orders')
-      .insert({ client_id: cid })
-      .select()
-      .single();
+    btn.disabled = true;
+    btn.textContent = 'Сохраняю...';
 
-    if (orderError) throw orderError;
-
-    const { error: itemsError } = await db.from('items').insert(
-      draft.map(x => ({ ...x, order_id: order.id }))
-    );
-
-    if (itemsError) throw itemsError;
+    await callFn('saveOrder', {
+      clientId: cid || null,
+      newClient,
+      items: draft
+    });
 
     draft = [];
     lastPhoto = null;
@@ -709,49 +650,48 @@ async function saveOrder() {
     alertMsg('Заказ сохранён');
   } catch (e) {
     alertMsg('Ошибка: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Сохранить заказ';
   }
 }
 
-/* ---------- РЕДАКТИРОВАНИЕ ---------- */
+/* ---------- РЕДАКТИРОВАНИЕ Позиции ---------- */
 async function editItem(id) {
   let it = null;
-
-  orders.forEach(o => (o.items || []).forEach(i => {
-    if (i.id === id) it = i;
-  }));
-
+  orders.forEach(o => (o.items || []).forEach(i => { if (i.id === id) it = i; }));
   if (!it) return;
 
   const size = prompt('Размер', it.size || '');
   if (size === null) return;
-
   const color = prompt('Цвет', it.color || '');
   if (color === null) return;
-
   const qty = prompt('Количество', it.qty);
   if (qty === null) return;
-
   const cost = prompt('Закупка, ¥ за шт', it.cost_cny);
   if (cost === null) return;
-
   const price = prompt('Клиенту, сум за шт', it.price_uzs);
   if (price === null) return;
 
-  const { error } = await db.from('items').update({
-    size,
-    color,
-    qty: +qty,
-    cost_cny: +cost,
-    price_uzs: +price
-  }).eq('id', id);
-
-  if (error) return alertMsg(error.message);
-  await loadData();
+  try {
+    await callFn('editItem', {
+      id,
+      size,
+      color,
+      qty: +qty,
+      cost_cny: +cost,
+      price_uzs: +price
+    });
+    await loadData();
+  } catch (e) {
+    alertMsg(e.message);
+  }
 }
 
 /* ---------- ПУБЛИКАЦИЯ ---------- */
 function publishHtml() {
   pubSizes.clear();
+  editArticle = null;
 
   const sizeChips = SIZES.map(s =>
     `<button type="button" class="size-chip" data-size="${s}">${s}</button>`
@@ -796,7 +736,52 @@ function publishHtml() {
         <label>Ссылка на Pin-Duoduo (только для группы «Товары»)</label>
         <input id="pubLink" type="url" placeholder="https://...">
 
+        <label>⏰ Опубликовать позже (оставь пустым — уйдёт сразу)</label>
+        <input id="schedAt" type="datetime-local" min="${toLocalInput(new Date(Date.now() + 60000))}">
+
         <button class="main" id="publishBtn">Опубликовать карточку</button>
+      </div>
+
+      <div class="card">
+        <div class="sec">
+          <div class="sec-ic">⏰</div>
+          <div>
+            <div class="sec-t">Запланированные</div>
+            <div class="sec-s">Уйдут сами по таймеру. Можно ускорить или отменить</div>
+          </div>
+        </div>
+        <div id="schedList"><div class="m">Загружаю…</div></div>
+      </div>
+
+      <div class="card">
+        <div class="sec">
+          <div class="sec-ic">✏️</div>
+          <div>
+            <div class="sec-t">Редактировать пост</div>
+            <div class="sec-s">Меняет текст в канале и в группе «Товары»</div>
+          </div>
+        </div>
+
+        <div class="row" style="align-items:flex-end">
+          <div style="flex:1">
+            <label>Артикул поста</label>
+            <input id="edArticle" inputmode="numeric" placeholder="Например, 02970">
+          </div>
+          <button class="ghost" id="edLoadBtn">Загрузить</button>
+        </div>
+
+        <div id="edFields" class="hide">
+          <div class="m" id="edStatus"></div>
+          <label>Категория</label>
+          <input id="edCat">
+          <label>Цена, сум</label>
+          <input id="edPrice" inputmode="numeric">
+          <label>Размеры (через пробел или •)</label>
+          <input id="edSizes" placeholder="S • M • L • XL">
+          <label>Ссылка Pin-Duoduo (пусто — убрать из группы)</label>
+          <input id="edLink" type="url" placeholder="https://...">
+          <button class="main" id="edSaveBtn">Сохранить изменения</button>
+        </div>
       </div>
 
       <details class="card fold">
@@ -817,7 +802,7 @@ function publishHtml() {
 
         <div class="note">
           <div>💬</div>
-          <div>Фото расцветок появятся в комментариях под постом в канале. В группу «Товары» они не отправляются.</div>
+          <div>Фото расцветок появятся в комментариях под постом в канале и закрепятся. В группу «Товары» они не отправляются.</div>
         </div>
 
         <input id="colorPhotos" class="file-input-hidden" type="file" accept="image/*" multiple>
@@ -893,16 +878,13 @@ function updateTplPreview() {
 
 function updatePriceHint() {
   const hint = $('#pubPriceHint');
+  if (!hint) return;
   const d = digits($('#pubPrice').value);
   hint.classList.remove('warn');
 
-  if (!d) {
-    hint.textContent = '';
-    return;
-  }
+  if (!d) { hint.textContent = ''; return; }
 
   const n = Number(d);
-
   if (n < 1000) {
     hint.classList.add('warn');
     hint.textContent = '⚠️ ' + fmt(n) + ' сум. Это точно не 1000 и больше? Проверь нули.';
@@ -948,16 +930,16 @@ function bindPublish() {
   };
 
   $('#colorPhotos').onchange = () => {
-    renderFilePreviews(
-      $('#colorPhotos'),
-      'colorPhotosPreview',
-      'colorPhotosLabel',
-      'Можно сразу несколько'
-    );
+    renderFilePreviews($('#colorPhotos'), 'colorPhotosPreview', 'colorPhotosLabel', 'Можно сразу несколько');
   };
 
   $('#publishBtn').onclick = publishCard;
   $('#sendColorsBtn').onclick = sendColors;
+
+  /* редактирование поста */
+  bindMoney($('#edPrice'));
+  $('#edLoadBtn').onclick = loadEdit;
+  $('#edSaveBtn').onclick = saveEdit;
 
   /* вкладка шаблона */
   $('#tplInput').oninput = updateTplPreview;
@@ -980,7 +962,10 @@ function bindPublish() {
     btn.disabled = true;
     btn.textContent = 'Сохраняю...';
     try {
-      await saveTemplateToDb($('#tplInput').value);
+      await callFn('saveTemplate', { template: $('#tplInput').value });
+      const clean = $('#tplInput').value.trim() || DEFAULT_TEMPLATE;
+      postTemplate = clean;
+      localStorage.setItem('post_template', clean);
       updateTplPreview();
       updateCardPreview();
       alertMsg('Шаблон сохранён');
@@ -1001,98 +986,231 @@ function bindPublish() {
   updateTplPreview();
 }
 
-async function callPublishFunction(payload) {
-  const { data, error } = await db.functions.invoke('publish-card', {
-    body: {
-      ...payload,
-      initData: tg.initData
-    }
-  });
+/* ---------- ЗАПЛАНИРОВАННЫЕ ---------- */
+async function refreshScheduled() {
+  try {
+    const d = await callFn('listScheduled');
+    schedItems = d.items || [];
+  } catch (_) {
+    const box = $('#schedList');
+    if (box) box.innerHTML = '<div class="m">Список не загрузился</div>';
+    return;
+  }
+  paintSchedList();
+}
 
-  if (error) {
-    let message = error.message || 'Ошибка функции';
-    try {
-      const response = await error.context.json();
-      message = response.error || message;
-    } catch (_) {}
-    throw new Error(message);
+function paintSchedList() {
+  const box = $('#schedList');
+  if (!box) return;
+
+  if (!schedItems.length) {
+    box.innerHTML = '<div class="m">Запланированных публикаций нет</div>';
+    return;
   }
 
-  if (data?.error) throw new Error(data.error);
-  return data;
+  const now = Date.now();
+  box.innerHTML = schedItems.map(s => {
+    const dt = new Date(s.scheduled_at);
+    const when = dt.toLocaleString('ru-RU', {
+      day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'
+    });
+
+    let state = '';
+    if (s.status === 'failed') {
+      state = `<div class="err-text">❌ ${esc(s.last_error || 'Ошибка публикации')} · попыток: ${s.attempts}</div>`;
+    } else if (dt.getTime() <= now) {
+      state = '<div class="count">🚀 сейчас публикуется…</div>';
+    } else {
+      state = `<div class="count">⏳ через ${fmtDuration(dt.getTime() - now)}</div>`;
+    }
+
+    const fireBtn = (s.status === 'pending' || s.status === 'failed')
+      ? `<button class="ghost" onclick="fireNow(${s.id})">${s.status === 'failed' ? 'Ещё раз' : 'Сейчас'}</button>`
+      : '';
+
+    return `
+      <div class="sched-item">
+        <div class="row sp">
+          <div style="flex:1;min-width:0">
+            <div class="sched-time">${esc(s.category)} · ${fmt(+digits(s.price))} сум</div>
+            <div class="m">${when} · ${esc(s.sizes || '')}</div>
+            ${state}
+          </div>
+          <span class="badge ${s.status === 'failed' ? '' : 'g'}">${s.status === 'failed' ? 'ошибка' : 'ждёт'}</span>
+        </div>
+        <div class="mini-row">
+          ${fireBtn}
+          <button class="ghost" onclick="cancelSched(${s.id})">Отменить</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function fireNow(id) {
+  try {
+    const r = await callFn('fire', { id });
+    if (r.article) {
+      lastPublishedArticle = Number(r.article);
+      const el = $('#publishedArticle');
+      if (el) el.textContent = 'N°' + String(lastPublishedArticle).padStart(5, '0');
+    }
+    await refreshScheduled();
+    const num = 'N°' + String(r.article).padStart(5, '0');
+    alertMsg(r.group_error
+      ? 'Карточка ' + num + ' в канале, но в «Товары» не ушла: ' + r.group_error
+      : 'Карточка ' + num + ' опубликована!');
+  } catch (e) {
+    await refreshScheduled();
+    alertMsg('Не получилось (' + e.message + '). Система попробует снова автоматически.');
+  }
+}
+
+async function cancelSched(id) {
+  const ok = await askConfirm('Отменить запланированную публикацию?');
+  if (!ok) return;
+  try {
+    await callFn('unschedule', { id });
+    await refreshScheduled();
+    alertMsg('Публикация отменена');
+  } catch (e) {
+    alertMsg(e.message);
+  }
+}
+
+/* ---------- РЕДАКТИРОВАНИЕ ПОСТА ---------- */
+async function loadEdit() {
+  const art = Number(digits($('#edArticle')?.value));
+  if (!art) {
+    alertMsg('Введи артикул, например 02970');
+    return;
+  }
+  try {
+    const p = await callFn('postInfo', { article: art });
+    editArticle = art;
+    $('#edCat').value = p.category || '';
+    $('#edPrice').value = p.price ? digits(p.price) : '';
+    $('#edSizes').value = p.sizes || '';
+    $('#edLink').value = p.link || '';
+    $('#edFields').classList.remove('hide');
+    $('#edStatus').textContent = p.hasGroup
+      ? 'N°' + String(art).padStart(5, '0') + ' · канал и группа «Товары»'
+      : 'N°' + String(art).padStart(5, '0') + ' · только канал (групповой копии нет)';
+  } catch (e) {
+    alertMsg(e.message);
+  }
+}
+
+async function saveEdit() {
+  if (!editArticle) return;
+  const btn = $('#edSaveBtn');
+  btn.disabled = true;
+  btn.textContent = 'Сохраняю...';
+  try {
+    const r = await callFn('edit', {
+      article: editArticle,
+      category: $('#edCat').value.trim(),
+      price: digits($('#edPrice').value),
+      sizes: $('#edSizes').value.trim(),
+      link: $('#edLink').value.trim()
+    });
+    alertMsg(r.group_error
+      ? 'Канал обновлён, но группа: ' + r.group_error
+      : 'Пост обновлён!');
+  } catch (e) {
+    alertMsg('Ошибка: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Сохранить изменения';
+  }
+}
+
+/* ---------- ПУБЛИКАЦИЯ: ОТПРАВКА ---------- */
+function resetPublishForm() {
+  $('#pubPhoto').value = '';
+  renderFilePreviews($('#pubPhoto'), 'pubPhotoPreview', 'pubPhotoLabel', 'Фото не выбрано');
+  $('#pubCategory').value = '';
+  $('#pubPrice').value = '';
+  $('#pubLink').value = '';
+  $('#schedAt').value = '';
+  pubSizes.clear();
+  document.querySelectorAll('.size-chip').forEach(c => c.classList.remove('on'));
+  updatePriceHint();
+  updateCardPreview();
 }
 
 async function publishCard() {
   const button = $('#publishBtn');
   const file = $('#pubPhoto').files[0];
-
   const category = $('#pubCategory').value.trim();
   const price = digits($('#pubPrice').value);
   const sizes = SIZES.filter(s => pubSizes.has(s)).join(' • ');
   const link = $('#pubLink').value.trim();
+
+  const atStr = $('#schedAt').value;
+  const when = atStr ? new Date(atStr) : null;
+
+  if (when && (!Number.isFinite(when.getTime()) || when.getTime() < Date.now() + 60000)) {
+    alertMsg('Выбери время не раньше, чем через минуту');
+    return;
+  }
 
   if (!file || !category || !price || !sizes) {
     alertMsg('Выбери главное фото, укажи категорию, цену и хотя бы один размер');
     return;
   }
 
-  const ok = await askConfirm(
-    'Цена: ' + fmt(Number(price)) + ' сум\nРазмеры: ' + sizes + '\n\nОпубликовать?'
-  );
+  const timeStr = when.toLocaleString('ru-RU', {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+  });
+
+  const ok = await askConfirm(when
+    ? 'Запланировать публикацию на ' + timeStr + '?\n\nЦена: ' + fmt(Number(price)) + ' сум\nРазмеры: ' + sizes
+    : 'Цена: ' + fmt(Number(price)) + ' сум\nРазмеры: ' + sizes + '\n\nОпубликовать?');
   if (!ok) return;
 
   button.disabled = true;
-  button.textContent = 'Публикуем...';
+  button.textContent = when ? 'Запланировываем...' : 'Публикуем...';
 
   let uploaded = null;
 
   try {
     uploaded = await uploadFile(file, 'post');
-
-    const result = await callPublishFunction({
-      action: 'publish',
-      category,
-      price,
-      sizes,
-      link,
+    const payload = {
+      category, price, sizes, link,
       photoUrl: uploaded.url,
       template: postTemplate
-    });
+    };
 
-    lastPublishedArticle = Number(result.article);
-
-    $('#publishedArticle').textContent =
-      'N°' + String(lastPublishedArticle).padStart(5, '0');
-
-    $('#colorStatus').textContent =
-      'Карточка опубликована. Теперь можно добавить фото расцветок.';
-
-    $('#pubPhoto').value = '';
-    renderFilePreviews($('#pubPhoto'), 'pubPhotoPreview', 'pubPhotoLabel', 'Фото не выбрано');
-    $('#pubCategory').value = '';
-    $('#pubPrice').value = '';
-    $('#pubLink').value = '';
-    pubSizes.clear();
-    document.querySelectorAll('.size-chip').forEach(c => c.classList.remove('on'));
-    updatePriceHint();
-    updateCardPreview();
-
-    const num = 'N°' + String(lastPublishedArticle).padStart(5, '0');
-
-    if (result.group_error) {
-      alertMsg('Карточка ' + num + ' в канале, но в «Товары» не ушла: ' + result.group_error);
+    if (when) {
+      await callFn('schedule', { ...payload, scheduledAt: when.toISOString() });
+      resetPublishForm();
+      await refreshScheduled();
+      alertMsg('Запланировано на ' + timeStr + ' 🕒');
     } else {
-      alertMsg('Карточка ' + num + ' опубликована!');
+      const result = await callFn('publish', payload);
+      lastPublishedArticle = Number(result.article);
+      $('#publishedArticle').textContent =
+        'N°' + String(lastPublishedArticle).padStart(5, '0');
+      $('#colorStatus').textContent =
+        'Карточка опубликована. Теперь можно добавить фото расцветок.';
+      resetPublishForm();
+
+      const num = 'N°' + String(lastPublishedArticle).padStart(5, '0');
+      alertMsg(result.group_error
+        ? 'Карточка ' + num + ' в канале, но в «Товары» не ушла: ' + result.group_error
+        : 'Карточка ' + num + ' опубликована!');
     }
   } catch (e) {
     await removeUploaded([uploaded && uploaded.name]);
-    alertMsg('Ошибка публикации: ' + e.message);
+    alertMsg('Ошибка: ' + e.message);
   } finally {
     button.disabled = false;
     button.textContent = 'Опубликовать карточку';
   }
 }
 
+/* ---------- РАСЦВЕТКИ (С ЗАКРЕПЛЕНИЕМ) ---------- */
 async function sendColors() {
   if (!lastPublishedArticle) {
     alertMsg('Сначала опубликуй карточку');
@@ -1100,7 +1218,6 @@ async function sendColors() {
   }
 
   const files = [...$('#colorPhotos').files];
-
   if (!files.length) {
     alertMsg('Выбери фотографии расцветок');
     return;
@@ -1116,24 +1233,23 @@ async function sendColors() {
 
   try {
     uploaded = await Promise.all(files.map(f => uploadFile(f, 'post')));
+    status.textContent = 'Отправляю и закрепляю...';
 
-    status.textContent = 'Отправляю в комментарии...';
-
-    await callPublishFunction({
-      action: 'colors',
+    const r = await callFn('colors', {
       article: lastPublishedArticle,
       photos: uploaded.map(u => u.url)
     });
 
     $('#colorPhotos').value = '';
-    renderFilePreviews(
-      $('#colorPhotos'),
-      'colorPhotosPreview',
-      'colorPhotosLabel',
-      'Можно сразу несколько'
-    );
-    status.textContent = 'Готово: расцветки в комментариях.';
-    alertMsg('Фотографии расцветок отправлены!');
+    renderFilePreviews($('#colorPhotos'), 'colorPhotosPreview', 'colorPhotosLabel', 'Можно сразу несколько');
+
+    status.textContent = 'Готово: отправлено ' + r.sent + ', закреплено ' + r.pinned + '.';
+    if (r.pin_error) {
+      status.textContent += ' (' + r.pin_error + ')';
+      alertMsg('Фото отправлено, но не закреплено: ' + r.pin_error + '. Дай боту права админа с закреплением в группе комментариев.');
+    } else {
+      alertMsg('Фотографии расцветок отправлены и закреплены!');
+    }
   } catch (e) {
     await removeUploaded(uploaded.map(u => u.name));
     status.textContent = e.message;
@@ -1144,6 +1260,23 @@ async function sendColors() {
 }
 
 /* ---------- СТАРТ ---------- */
+async function boot() {
+  try {
+    const last = await callFn('lastArticle');
+    if (last.article) lastPublishedArticle = last.article;
+  } catch (_) {}
+
+  try {
+    const t = await callFn('getTemplate');
+    if (t.template) {
+      postTemplate = t.template;
+      localStorage.setItem('post_template', postTemplate);
+    }
+  } catch (_) {}
+
+  await loadData();
+}
+
 document.querySelectorAll('.tab').forEach(b => {
   b.onclick = () => {
     tab = b.dataset.t;
@@ -1161,10 +1294,31 @@ $('#rate').onclick = () => loadRate();
 
 applyTheme();
 
-// курс обновляется при запуске, каждые 10 минут и когда возвращаешься в приложение
+// курс: при запуске, каждые 10 минут и при возвращении в приложение
 setInterval(loadRate, 10 * 60 * 1000);
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) loadRate();
+  if (!document.hidden) {
+    loadRate();
+    if (tab === 'publish') refreshScheduled();
+  }
 });
 
-Promise.all([loadRate(), loadTemplate()]).then(loadData);
+// резервный таймер: пока приложение открыто, само запускает наступившие посты
+// (основной запуск — на сервере, это страховка)
+setInterval(async () => {
+  if (document.visibilityState !== 'visible') return;
+  try {
+    const d = await callFn('listScheduled');
+    const items = d.items || [];
+    if (tab === 'publish') {
+      schedItems = items;
+      paintSchedList();
+    }
+    const now = Date.now();
+    const due = items.find(x => x.status === 'pending' && new Date(x.scheduled_at).getTime() <= now);
+    if (due) await callFn('fire', { id: due.id });
+  } catch (_) {}
+}, 20000);
+
+boot().catch(e => alertMsg('Ошибка запуска: ' + e.message));
+loadRate();
