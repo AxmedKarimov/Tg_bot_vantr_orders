@@ -63,7 +63,7 @@
   --glow:rgba(150,190,20,.35);
 }
 
-*, *::before, *::after {
+* {
   box-sizing:border-box;
   -webkit-tap-highlight-color:transparent;
 }
@@ -179,7 +179,6 @@ body {
   font-size:13px;
   font-weight:600;
   transition:.2s;
-  cursor:pointer;
 }
 
 .tab.on {
@@ -211,12 +210,34 @@ body {
   justify-content:space-between;
 }
 
+.badge {
+  font-size:12px;
+  padding:4px 10px;
+  border-radius:20px;
+  background:var(--s2);
+  color:var(--mute);
+  font-weight:600;
+}
+
+.badge.g {
+  background:var(--ok-bg);
+  color:var(--ok);
+}
+
 .item {
   display:flex;
   gap:12px;
   padding:12px 0;
   border-top:1px solid var(--line);
-  align-items:center;
+  align-items:flex-start;
+}
+
+.item img {
+  width:60px;
+  height:60px;
+  border-radius:14px;
+  object-fit:cover;
+  background:var(--s2);
 }
 
 .item .t {
@@ -232,11 +253,9 @@ body {
 }
 
 .chk {
-  width:24px;
-  height:24px;
+  width:28px;
+  height:28px;
   accent-color:var(--ok);
-  cursor:pointer;
-  flex-shrink:0;
 }
 
 button.main {
@@ -303,12 +322,39 @@ label {
   color:var(--mute);
 }
 
+.g2 {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+
+.big {
+  font-size:28px;
+  font-weight:800;
+}
+
+.pos { color:var(--ok); }
+.neg { color:var(--bad); }
+
+.hide { display:none !important; }
+
 .empty {
   text-align:center;
   color:var(--mute);
-  padding:40px 0;
+  padding:50px 0;
 }
 
+.conv {
+  background:var(--input);
+  border-radius:14px;
+  padding:11px;
+  margin-top:8px;
+  font-size:13px;
+  color:var(--mute);
+  line-height:1.45;
+}
+
+/* Заголовок секции: значок + название + подпись */
 .sec {
   display:flex;
   align-items:center;
@@ -340,6 +386,20 @@ label {
   line-height:1.35;
 }
 
+/* Подсказка со вторым цветом */
+.note {
+  display:flex;
+  gap:10px;
+  padding:11px 12px;
+  margin:4px 0 12px;
+  border-radius:14px;
+  background:var(--vio-bg);
+  border-left:3px solid var(--vio);
+  font-size:13px;
+  line-height:1.45;
+}
+
+/* Загрузка фото с превью */
 .file-input-hidden {
   display:none;
 }
@@ -431,6 +491,7 @@ label {
   border-radius:6px;
 }
 
+/* Размеры кнопками */
 .size-row {
   display:flex;
   flex-wrap:wrap;
@@ -458,6 +519,7 @@ label {
   box-shadow:0 0 0 3px var(--ok-bg);
 }
 
+/* Подсказка под ценой */
 .price-hint {
   min-height:20px;
   margin:-4px 0 12px;
@@ -466,6 +528,71 @@ label {
   color:var(--ok);
 }
 
+.price-hint.warn {
+  color:var(--bad);
+}
+
+/* Шаблон и предпросмотр */
+.tpl-box {
+  background:var(--input);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:12px;
+  margin:8px 0 10px;
+  font-size:13px;
+  line-height:1.5;
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+
+.tpl-box a {
+  color:var(--vio);
+  text-decoration:none;
+  font-weight:600;
+}
+
+.tag-chips {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin:6px 0 10px;
+}
+
+.chip {
+  font-size:12px;
+  padding:5px 9px;
+  border-radius:9px;
+  background:var(--vio-bg);
+  color:var(--vio);
+  font-weight:700;
+  cursor:pointer;
+}
+
+details.fold {
+  padding:0;
+}
+
+details.fold summary {
+  padding:14px 15px;
+  font-size:14px;
+  font-weight:700;
+  cursor:pointer;
+  list-style:none;
+}
+
+details.fold summary::-webkit-details-marker {
+  display:none;
+}
+
+details.fold[open] summary {
+  border-bottom:1px solid var(--line);
+}
+
+details.fold .tpl-box {
+  margin:12px 15px 15px;
+}
+
+/* Переключатель вкладок внутри раздела */
 .subtabs {
   display:flex;
   gap:8px;
@@ -485,18 +612,11 @@ label {
   color:var(--mute);
   font-size:12px;
   font-weight:700;
-  cursor:pointer;
 }
 
 .subtab.on {
   background:var(--accent);
   color:var(--accent-t);
-}
-
-.divider {
-  border:0;
-  border-top:1px solid var(--line);
-  margin:16px 0;
 }
 </style>
 </head>
@@ -526,596 +646,9 @@ label {
 </div>
 
 <script>
-const SUPABASE_URL = 'https://oabfhrabmszvtciassfs.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_s7wXxo6hK27X_4u5WQf5HA_UG_4V_l5';
-const EDGE_FUNCTION_NAME = 'publish-card';
-const ADMIN_IDS = [7279916060];
-
-const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛОЖЕНИЕ</b>
-📦 Артикул: <b>{article}</b>
-
-🏷 Категория: <b>#{category}</b>
-
-💸 <b>СТОИМОСТЬ</b>
-🏷 Цена: <b>{price} сум</b> (+ карго)
-📐 Размеры в наличии: <b>{sizes}</b>
-
-🚚 <b>ДОСТАВКА</b>
-✈️ Авиа: 7–10 дней (15 000 сум / 100 г)
-🚛 Авто: 15–20 дней (10 000 сум / 100 г)
-
-🛡 Гарантия возврата при наличии брака
-🎨 Все палитры и цвета — в комментариях ниже!
-📩 Оформить заказ: @VANTERSHOPsupport`;
-
-const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
-const Y = '<span class="cny">¥</span>';
-const ORDERS_KEY = 'vantr_orders_v1';
-const DRAFT_KEY = 'vantr_draft_v1';
-
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : {
-  ready: () => {},
-  expand: () => {},
-  initData: '',
-  initDataUnsafe: { user: { id: 7279916060 } },
-  setHeaderColor: () => {},
-  setBackgroundColor: () => {},
-  showAlert: m => alert(m),
-};
-
-tg.ready();
-tg.expand();
-
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-const $ = s => document.querySelector(s);
-
-let tab = 'orders';
-let orderFilter = 'todo'; // 'todo' = не заказано, 'done' = заказано
-let pubSub = 'card'; // 'card' или 'tpl'
-let rate = Number(localStorage.getItem('vantr_rate_auto') || 0) || 0;
-let lastPublishedArticle = null;
-let postTemplate = localStorage.getItem('post_template') || DEFAULT_TEMPLATE;
-const pubSizes = new Set();
-let theme = localStorage.getItem('theme') || 'dark';
-
-let orders = JSON.parse(localStorage.getItem(ORDERS_KEY) || '[]');
-let draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || '[]');
-
-const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
-if (!me || !ADMIN_IDS.includes(Number(me.id))) {
-  document.body.innerHTML = '<div class="empty">Нет доступа</div>';
-  throw new Error('denied');
-}
-
-function saveOrders() {
-  localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
-}
-
-function saveDraft() {
-  localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-}
-
-function applyTheme() {
-  document.documentElement.dataset.theme = theme;
-  const bg = theme === 'light' ? '#f2f3f6' : '#121214';
-  try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (_) {}
-  const b = $('#themeBtn');
-  if (b) b.textContent = theme === 'light' ? '🌙' : '☀️';
-}
-
-const fmt = n => Math.round(n || 0).toLocaleString('ru-RU');
-const fmtRate = n => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
-const esc = s => (s ?? '').toString().replace(/[&<>"]/g, c => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'
-}[c]));
-const digits = s => String(s ?? '').replace(/\D/g, '');
-const fmtDigits = s => {
-  const d = digits(s).slice(0, 10);
-  return d ? Number(d).toLocaleString('ru-RU') : '';
-};
-
-function bindMoney(el, onChange) {
-  if (!el) return;
-  el.addEventListener('input', () => {
-    el.value = fmtDigits(el.value);
-    if (onChange) onChange();
-  });
-}
-
-function alertMsg(message) {
-  if (tg.showAlert) tg.showAlert(message);
-  else alert(message);
-}
-
-function renderRateBadge() {
-  const el = $('#rate');
-  if (!el) return;
-  if (rate > 0) {
-    el.innerHTML = `Автокурс: 1${Y} = <b>${fmtRate(rate)}</b> сум · обновить`;
-  } else {
-    el.innerHTML = `Автокурс загружается… · обновить`;
-  }
-}
-
-// Автоматическое получение курса CNY -> UZS из открытых источников
-async function fetchAutoRate() {
-  renderRateBadge();
-  const sources = [
-    async () => {
-      const r = await fetch('https://open.er-api.com/v6/latest/CNY');
-      const j = await r.json();
-      const v = Number(j && j.rates && j.rates.UZS);
-      return v > 100 ? v : 0;
-    },
-    async () => {
-      const r = await fetch('https://api.exchangerate-api.com/v4/latest/CNY');
-      const j = await r.json();
-      const v = Number(j && j.rates && j.rates.UZS);
-      return v > 100 ? v : 0;
-    },
-  ];
-
-  for (const fn of sources) {
-    try {
-      const val = await fn();
-      if (val > 0) {
-        rate = val;
-        localStorage.setItem('vantr_rate_auto', String(rate));
-        renderRateBadge();
-        return;
-      }
-    } catch (_) {}
-  }
-  renderRateBadge();
-}
-
-function renderFilePreviews(inputEl, previewContainerId, dropLabelId, emptyText) {
-  const files = [...(inputEl.files || [])];
-  const box = document.getElementById(previewContainerId);
-  const label = document.getElementById(dropLabelId);
-  const drop = inputEl.closest('.file-drop');
-  if (!box || !label) return;
-
-  if (!files.length) {
-    box.innerHTML = '';
-    label.textContent = emptyText;
-    if (drop) drop.classList.remove('has-file');
-    return;
-  }
-
-  if (drop) drop.classList.add('has-file');
-  label.textContent = `Выбрано фото: ${files.length}`;
-  box.innerHTML = '';
-
-  files.forEach((file, idx) => {
-    const url = URL.createObjectURL(file);
-    const thumb = document.createElement('div');
-    thumb.className = 'preview-thumb';
-    thumb.innerHTML = `<img src="${url}" alt="preview"><span>${idx + 1}</span>`;
-    box.appendChild(thumb);
-  });
-}
-
-async function uploadPhotoToStorage(file) {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const path = `tmp/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext || 'jpg'}`;
-  const { error } = await db.storage.from('photos').upload(path, file, {
-    cacheControl: '60', upsert: false,
-  });
-  if (error) throw new Error('Ошибка загрузки фото: ' + error.message);
-  const { data } = db.storage.from('photos').getPublicUrl(path);
-  return data.publicUrl;
-}
-
-async function callEdgeFunction(payload) {
-  const url = `${SUPABASE_URL}/functions/v1/${EDGE_FUNCTION_NAME}`;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'apikey': SUPABASE_KEY,
-      'Authorization': `Bearer ${SUPABASE_KEY}`,
-    },
-    body: JSON.stringify({
-      ...payload,
-      initData: tg.initData || '',
-    }),
-  });
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok || data.error) {
-    throw new Error(data.error || `Ошибка сервера (${resp.status})`);
-  }
-  return data;
-}
-
-function setTab(nextTab) {
-  tab = nextTab;
-  const titles = { orders: 'Заказы', add: 'Добавить', publish: 'Публикация', stat: 'Прибыль' };
-  $('#title').textContent = titles[nextTab] || 'VΛNTR';
-  document.querySelectorAll('.tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.t === nextTab));
-  render();
-}
-
-function render() {
-  const view = $('#view');
-  if (!view) return;
-  if (tab === 'orders') renderOrders(view);
-  else if (tab === 'add') renderAdd(view);
-  else if (tab === 'publish') renderPublish(view);
-  else if (tab === 'stat') renderStat(view);
-}
-
-// 1. ВКЛАДКА «ЗАКАЗЫ»: «Не заказано» и «Заказано»
-function renderOrders(view) {
-  const filtered = orders.filter(o => orderFilter === 'done' ? Boolean(o.ordered) : !o.ordered);
-
-  view.innerHTML = `
-    <div class="subtabs">
-      <button class="subtab ${orderFilter === 'todo' ? 'on' : ''}" data-f="todo">Не заказано (${orders.filter(x => !x.ordered).length})</button>
-      <button class="subtab ${orderFilter === 'done' ? 'on' : ''}" data-f="done">Заказано (${orders.filter(x => x.ordered).length})</button>
-    </div>
-
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">📦</div>
-        <div>
-          <div class="sec-t">${orderFilter === 'todo' ? 'Не заказано' : 'Заказано'}</div>
-          <div class="sec-s">Отмечайте галочкой, когда заказ оформлен</div>
-        </div>
-      </div>
-
-      ${filtered.length ? filtered.map(o => `
-        <div class="item">
-          <input type="checkbox" class="chk" data-id="${esc(o.id)}" ${o.ordered ? 'checked' : ''}>
-          <div style="flex:1;min-width:0;">
-            <div class="t">${esc(o.title || 'Без названия')}</div>
-            <div class="m">Цена: ${o.priceSum ? fmt(o.priceSum) + ' сум' : '—'}${o.client ? ' · ' + esc(o.client) : ''}</div>
-          </div>
-          <button class="ghost del-order" data-id="${esc(o.id)}">✕</button>
-        </div>
-      `).join('') : '<div class="empty">Пока пусто</div>'}
-    </div>
-  `;
-
-  view.querySelectorAll('.subtab').forEach(b => {
-    b.onclick = () => {
-      orderFilter = b.dataset.f;
-      renderOrders(view);
-    };
-  });
-
-  view.querySelectorAll('.chk').forEach(chk => {
-    chk.onchange = () => {
-      const item = orders.find(x => String(x.id) === String(chk.dataset.id));
-      if (!item) return;
-      item.ordered = chk.checked;
-      saveOrders();
-      renderOrders(view);
-    };
-  });
-
-  view.querySelectorAll('.del-order').forEach(btn => {
-    btn.onclick = () => {
-      orders = orders.filter(x => String(x.id) !== String(btn.dataset.id));
-      saveOrders();
-      renderOrders(view);
-    };
-  });
-}
-
-// 2. ВКЛАДКА «ДОБАВИТЬ»: добавление заказа в «Не заказано»
-function renderAdd(view) {
-  view.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">➕</div>
-        <div>
-          <div class="sec-t">Добавить заказ</div>
-          <div class="sec-s">Попадёт в список «Не заказано»</div>
-        </div>
-      </div>
-
-      <label>Товар / артикул</label>
-      <input id="ordTitle" placeholder="Например: N°00001 Худи XL">
-
-      <label>Цена (сум)</label>
-      <input id="ordPrice" inputmode="numeric" placeholder="180 000">
-
-      <label>Клиент / примечание</label>
-      <input id="ordClient" placeholder="Имя или контакт">
-
-      <button class="main" id="addOrderBtn">Добавить в заказы</button>
-    </div>
-  `;
-
-  const priceEl = $('#ordPrice');
-  bindMoney(priceEl);
-
-  $('#addOrderBtn').onclick = () => {
-    const titleVal = $('#ordTitle').value.trim();
-    const priceVal = Number(digits(priceEl.value) || 0);
-    const clientVal = $('#ordClient').value.trim();
-    if (!titleVal) return alertMsg('Введи название товара или артикул.');
-
-    orders.unshift({
-      id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      title: titleVal,
-      priceSum: priceVal,
-      client: clientVal,
-      ordered: false,
-    });
-    saveOrders();
-    $('#ordTitle').value = '';
-    priceEl.value = '';
-    $('#ordClient').value = '';
-    alertMsg('Добавлено в «Не заказано»');
-    setTab('orders');
-  };
-}
-
-// 3. ВКЛАДКА «ПУБЛИКАЦИЯ»: карточка + расцветки внизу карточки (как было)
-function renderPublish(view) {
-  view.innerHTML = `
-    <div class="subtabs">
-      <button class="subtab ${pubSub === 'card' ? 'on' : ''}" data-ps="card">Карточка</button>
-      <button class="subtab ${pubSub === 'tpl' ? 'on' : ''}" data-ps="tpl">Шаблон</button>
-    </div>
-    <div id="pubArea"></div>
-  `;
-
-  view.querySelectorAll('.subtab').forEach(b => {
-    b.onclick = () => {
-      pubSub = b.dataset.ps;
-      renderPublish(view);
-    };
-  });
-
-  if (pubSub === 'card') renderPubCard($('#pubArea'));
-  else renderPubTpl($('#pubArea'));
-}
-
-function renderPubCard(container) {
-  container.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">🖼</div>
-        <div>
-          <div class="sec-t">Карточка товара</div>
-          <div class="sec-s">Публикация в канал и группу «Товары»</div>
-        </div>
-      </div>
-
-      <input type="file" id="cardPhotoInput" class="file-input-hidden" accept="image/*">
-      <div class="file-drop" id="cardPhotoDrop">
-        <div class="file-drop-icon">📷</div>
-        <div class="file-drop-text">
-          <div class="file-drop-title">Фото товара</div>
-          <div class="file-drop-sub" id="cardPhotoLabel">Нажмите, чтобы выбрать фото</div>
-        </div>
-      </div>
-      <div class="preview-strip" id="cardPhotoPreview"></div>
-
-      <label>Категория (без #)</label>
-      <input id="pubCat" placeholder="Например: Футболки">
-
-      <label>Цена (сум)</label>
-      <input id="pubPrice" inputmode="numeric" placeholder="160 000">
-      <div class="price-hint" id="pubPriceHint"></div>
-
-      <label>Размеры в наличии</label>
-      <div class="size-row" id="pubSizeRow">
-        ${SIZES.map(sz => `<button type="button" class="size-chip ${pubSizes.has(sz) ? 'on' : ''}" data-sz="${sz}">${sz}</button>`).join('')}
-      </div>
-
-      <label>Ссылка на Pin-Duoduo (уйдёт только в группу «Товары»)</label>
-      <input id="pubLink" placeholder="https://mobile.yangkeduo.com/...">
-
-      <button class="main" id="publishBtn">Опубликовать карточку</button>
-
-      <hr class="divider">
-
-      <div class="sec" style="margin-bottom:8px;">
-        <div class="sec-ic">🎨</div>
-        <div>
-          <div class="sec-t">Расцветки (в комментарии к посту)</div>
-          <div class="sec-s">Укажите номер артикула и выберите фото палитры</div>
-        </div>
-      </div>
-
-      <label>Номер артикула (только цифры)</label>
-      <input id="colorArt" inputmode="numeric" placeholder="Например: 1" value="${lastPublishedArticle ? esc(String(lastPublishedArticle)) : ''}">
-
-      <input type="file" id="colorPhotosInput" class="file-input-hidden" accept="image/*" multiple>
-      <div class="file-drop" id="colorPhotosDrop">
-        <div class="file-drop-icon">🌈</div>
-        <div class="file-drop-text">
-          <div class="file-drop-title">Фото расцветок</div>
-          <div class="file-drop-sub" id="colorPhotosLabel">Выберите одно или несколько фото</div>
-        </div>
-      </div>
-      <div class="preview-strip" id="colorPhotosPreview"></div>
-
-      <button class="ghost" style="width:100%;padding:12px;font-weight:700;" id="sendColorsBtn">Отправить расцветки</button>
-    </div>
-  `;
-
-  const fileInput = $('#cardPhotoInput');
-  const drop = $('#cardPhotoDrop');
-  const priceEl = $('#pubPrice');
-  const hintEl = $('#pubPriceHint');
-
-  function updatePriceHint() {
-    const val = Number(digits(priceEl.value));
-    if (!val) { hintEl.textContent = ''; return; }
-    hintEl.textContent = rate > 0 ? `≈ ${fmtRate(val / rate)} ${Y.replace('<span class="cny">¥</span>', '¥')} по автокурсу` : `Цена: ${fmt(val)} сум`;
-  }
-
-  drop.onclick = () => fileInput.click();
-  fileInput.onchange = () => renderFilePreviews(fileInput, 'cardPhotoPreview', 'cardPhotoLabel', 'Нажмите, чтобы выбрать фото');
-  bindMoney(priceEl, updatePriceHint);
-
-  container.querySelectorAll('.size-chip').forEach(btn => {
-    btn.onclick = () => {
-      const sz = btn.dataset.sz;
-      if (pubSizes.has(sz)) { pubSizes.delete(sz); btn.classList.remove('on'); }
-      else { pubSizes.add(sz); btn.classList.add('on'); }
-    };
-  });
-
-  $('#publishBtn').onclick = async () => {
-    const file = fileInput.files && fileInput.files[0];
-    if (!file) return alertMsg('Выбери фото товара перед публикацией.');
-
-    const btn = $('#publishBtn');
-    btn.disabled = true;
-    btn.textContent = 'Отправка…';
-
-    try {
-      const photoUrl = await uploadPhotoToStorage(file);
-      const res = await callEdgeFunction({
-        action: 'publish',
-        photoUrl,
-        category: $('#pubCat').value.trim(),
-        price: digits(priceEl.value),
-        sizes: [...pubSizes].join(', '),
-        link: $('#pubLink').value.trim(),
-        template: postTemplate,
-      });
-
-      lastPublishedArticle = res.article || lastPublishedArticle;
-      if ($('#colorArt') && res.article) $('#colorArt').value = String(res.article);
-
-      fileInput.value = '';
-      $('#pubCat').value = '';
-      priceEl.value = '';
-      hintEl.textContent = '';
-      $('#pubLink').value = '';
-      pubSizes.clear();
-      container.querySelectorAll('.size-chip').forEach(b => b.classList.remove('on'));
-      renderFilePreviews(fileInput, 'cardPhotoPreview', 'cardPhotoLabel', 'Нажмите, чтобы выбрать фото');
-      alertMsg(`Опубликовано! Артикул: N°${String(res.article || '').padStart(5, '0')}`);
-    } catch (err) {
-      alertMsg(err.message || 'Ошибка отправки');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Опубликовать карточку';
-    }
-  };
-
-  const colorArtEl = $('#colorArt');
-  const colorInputEl = $('#colorPhotosInput');
-  const colorDropEl = $('#colorPhotosDrop');
-
-  colorArtEl.oninput = () => { colorArtEl.value = digits(colorArtEl.value); };
-  colorDropEl.onclick = () => colorInputEl.click();
-  colorInputEl.onchange = () => renderFilePreviews(colorInputEl, 'colorPhotosPreview', 'colorPhotosLabel', 'Выберите одно или несколько фото');
-
-  $('#sendColorsBtn').onclick = async () => {
-    const articleNum = Number(digits(colorArtEl.value));
-    const files = [...(colorInputEl.files || [])];
-    if (!articleNum) return alertMsg('Укажи номер артикула.');
-    if (!files.length) return alertMsg('Выбери хотя бы одно фото расцветки.');
-
-    const cBtn = $('#sendColorsBtn');
-    cBtn.disabled = true;
-    cBtn.textContent = 'Отправка расцветок…';
-
-    try {
-      const urls = [];
-      for (const f of files) urls.push(await uploadPhotoToStorage(f));
-      await callEdgeFunction({ action: 'colors', article: articleNum, photos: urls });
-      colorInputEl.value = '';
-      renderFilePreviews(colorInputEl, 'colorPhotosPreview', 'colorPhotosLabel', 'Выберите одно или несколько фото');
-      alertMsg('Расцветки отправлены!');
-    } catch (err) {
-      alertMsg(err.message || 'Ошибка отправки расцветок');
-    } finally {
-      cBtn.disabled = false;
-      cBtn.textContent = 'Отправить расцветки';
-    }
-  };
-}
-
-function renderPubTpl(container) {
-  container.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">📝</div>
-        <div>
-          <div class="sec-t">Шаблон публикации</div>
-          <div class="sec-s">Теги: {article}, {category}, {price}, {sizes}</div>
-        </div>
-      </div>
-      <textarea id="tplEditor">${esc(postTemplate)}</textarea>
-      <div class="row">
-        <button class="main" id="saveTplBtn">Сохранить шаблон</button>
-        <button class="ghost" id="resetTplBtn">Сброс</button>
-      </div>
-    </div>
-  `;
-  $('#saveTplBtn').onclick = () => {
-    postTemplate = $('#tplEditor').value.trim() || DEFAULT_TEMPLATE;
-    localStorage.setItem('post_template', postTemplate);
-    alertMsg('Шаблон сохранён.');
-  };
-  $('#resetTplBtn').onclick = () => {
-    postTemplate = DEFAULT_TEMPLATE;
-    localStorage.setItem('post_template', postTemplate);
-    $('#tplEditor').value = postTemplate;
-    alertMsg('Шаблон сброшен.');
-  };
-}
-
-// 4. ВКЛАДКА «ПРИБЫЛЬ»
-function renderStat(view) {
-  const totalOrderedSum = orders.filter(o => o.ordered).reduce((acc, x) => acc + (Number(x.priceSum) || 0), 0);
-  const totalPendingSum = orders.filter(o => !o.ordered).reduce((acc, x) => acc + (Number(x.priceSum) || 0), 0);
-
-  view.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">📊</div>
-        <div>
-          <div class="sec-t">Сводка по заказам</div>
-          <div class="sec-s">Автокурс: ${rate > 0 ? '1¥ = ' + fmtRate(rate) + ' сум' : 'загружается'}</div>
-        </div>
-      </div>
-      <div class="item">
-        <div style="flex:1;">
-          <div class="t">Сумма «Заказано»</div>
-          <div class="m">Подтверждённые к выкупу</div>
-        </div>
-        <b>${fmt(totalOrderedSum)} сум</b>
-      </div>
-      <div class="item">
-        <div style="flex:1;">
-          <div class="t">Сумма «Не заказано»</div>
-          <div class="m">Ожидают заказа</div>
-        </div>
-        <b>${fmt(totalPendingSum)} сум</b>
-      </div>
-    </div>
-  `;
-}
-
-$('#themeBtn').onclick = () => {
-  theme = theme === 'dark' ? 'light' : 'dark';
-  localStorage.setItem('theme', theme);
-  applyTheme();
-};
-
-$('#rate').onclick = () => {
-  fetchAutoRate();
-};
-
-document.querySelectorAll('.tabs .tab').forEach(b => {
-  b.onclick = () => setTab(b.dataset.t);
-});
-
-applyTheme();
-renderRateBadge();
-fetchAutoRate();
-setTab(tab);
+  var s = document.createElement('script');
+  s.src = 'app.js?v=' + Date.now(); // всегда свежий app.js, без кеша
+  document.body.appendChild(s);
 </script>
 
 </body>
