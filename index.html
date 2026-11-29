@@ -1,26 +1,66 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 
+<script>document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <title>VΛNTR Orders</title>
 
 <style>
-:root {
+:root, [data-theme="dark"] {
   --bg:#121214;
+  --top1:#24262b;
   --s1:#1b1c20;
   --s2:#23252a;
+  --card1:#212328;
   --line:#2e3036;
   --text:#f2f2f5;
   --mute:#9b9ea8;
   --accent:#d8f26b;
+  --accent-hi:#e3f87f;
   --accent-t:#14160a;
+  --ink:#d8f26b;
+  --ink-bg:rgba(216,242,107,.10);
   --ok:#7ee29b;
+  --ok-bg:rgba(126,226,155,.14);
   --bad:#ff8585;
+  --cny:#ff5c63;
+  --vio:#9aa6ff;
+  --vio-bg:rgba(154,166,255,.12);
+  --input:#16171a;
+  --bar:rgba(30,31,35,.92);
+  --shadow:rgba(0,0,0,.28);
+  --glow:rgba(216,242,107,.32);
+}
+
+[data-theme="light"] {
+  --bg:#f2f3f6;
+  --top1:#ffffff;
+  --s1:#ffffff;
+  --s2:#eceef3;
+  --card1:#ffffff;
+  --line:#dde0e8;
+  --text:#17181c;
+  --mute:#686c78;
+  --accent:#c8e94f;
+  --accent-hi:#d6f26a;
+  --accent-t:#14160a;
+  --ink:#4d6a00;
+  --ink-bg:rgba(120,160,0,.12);
+  --ok:#16994f;
+  --ok-bg:rgba(22,153,79,.12);
+  --bad:#d63b3b;
+  --cny:#e0303c;
+  --vio:#4f5fe8;
+  --vio-bg:rgba(79,95,232,.10);
+  --input:#f3f4f8;
+  --bar:rgba(255,255,255,.94);
+  --shadow:rgba(30,35,60,.10);
+  --glow:rgba(150,190,20,.35);
 }
 
 * {
@@ -34,6 +74,7 @@ body {
   color:var(--text);
   font-family:-apple-system,Segoe UI,Roboto,sans-serif;
   padding-bottom:104px;
+  transition:background .25s, color .25s;
 }
 
 .top {
@@ -41,7 +82,7 @@ body {
   top:0;
   z-index:5;
   padding:14px 16px 12px;
-  background:linear-gradient(180deg,#24262b 0%,rgba(18,18,20,.96) 100%);
+  background:linear-gradient(180deg,var(--top1) 0%,var(--bg) 100%);
   -webkit-backdrop-filter:blur(12px);
   backdrop-filter:blur(12px);
 }
@@ -58,16 +99,34 @@ body {
   flex:1;
 }
 
-.brand-pill {
+.hd-right {
+  display:flex;
+  align-items:center;
+  gap:8px;
   flex-shrink:0;
+}
+
+.brand-pill {
   font-weight:900;
   font-size:13px;
   letter-spacing:1.4px;
-  color:var(--accent);
-  background:rgba(216,242,107,.09);
-  border:1px solid rgba(216,242,107,.24);
+  color:var(--ink);
+  background:var(--ink-bg);
+  border:1px solid var(--ink-bg);
   padding:6px 11px;
   border-radius:12px;
+}
+
+.icon-btn {
+  width:36px;
+  height:36px;
+  border-radius:12px;
+  border:1px solid var(--line);
+  background:var(--s2);
+  color:var(--text);
+  font-size:16px;
+  cursor:pointer;
+  padding:0;
 }
 
 .top h1 {
@@ -81,10 +140,16 @@ body {
   display:inline-block;
   margin-top:6px;
   font-size:12px;
-  color:var(--accent);
-  background:rgba(216,242,107,.1);
+  color:var(--ink);
+  background:var(--ink-bg);
   padding:4px 10px;
   border-radius:20px;
+  cursor:pointer;
+}
+
+.cny {
+  color:var(--cny);
+  font-weight:800;
 }
 
 .tabs {
@@ -95,12 +160,12 @@ body {
   left:12px;
   right:12px;
   bottom:calc(12px + env(safe-area-inset-bottom));
-  background:rgba(30,31,35,.92);
+  background:var(--bar);
   -webkit-backdrop-filter:blur(14px);
   backdrop-filter:blur(14px);
   border:1px solid var(--line);
   border-radius:22px;
-  box-shadow:0 10px 30px rgba(0,0,0,.45);
+  box-shadow:0 10px 30px var(--shadow);
   z-index:9;
 }
 
@@ -119,7 +184,7 @@ body {
 .tab.on {
   background:var(--accent);
   color:var(--accent-t);
-  box-shadow:0 4px 16px rgba(216,242,107,.35);
+  box-shadow:0 4px 16px var(--glow);
 }
 
 .wrap {
@@ -127,12 +192,12 @@ body {
 }
 
 .card {
-  background:linear-gradient(180deg,#212328,var(--s1));
+  background:var(--card1);
   border:1px solid var(--line);
   border-radius:20px;
   padding:15px;
   margin-bottom:12px;
-  box-shadow:0 6px 20px rgba(0,0,0,.28);
+  box-shadow:0 6px 20px var(--shadow);
 }
 
 .row {
@@ -155,7 +220,7 @@ body {
 }
 
 .badge.g {
-  background:rgba(126,226,155,.14);
+  background:var(--ok-bg);
   color:var(--ok);
 }
 
@@ -180,7 +245,8 @@ body {
   font-size:14px;
 }
 
-.item .m {
+.item .m,
+.m {
   font-size:12px;
   color:var(--mute);
   margin-top:3px;
@@ -189,7 +255,7 @@ body {
 .chk {
   width:28px;
   height:28px;
-  accent-color:var(--accent);
+  accent-color:var(--ok);
 }
 
 button.main {
@@ -197,11 +263,11 @@ button.main {
   padding:15px;
   border:0;
   border-radius:16px;
-  background:linear-gradient(180deg,#e3f87f,var(--accent));
+  background:linear-gradient(180deg,var(--accent-hi),var(--accent));
   color:var(--accent-t);
   font-size:15px;
   font-weight:800;
-  box-shadow:0 6px 18px rgba(216,242,107,.25);
+  box-shadow:0 6px 18px var(--glow);
   cursor:pointer;
 }
 
@@ -211,8 +277,9 @@ button.main:disabled {
 
 button.main:active,
 .tab:active,
-.file-drop:active {
-  transform:scale(.98);
+.file-drop:active,
+.size-chip:active {
+  transform:scale(.97);
 }
 
 button.ghost {
@@ -231,7 +298,7 @@ input,select,textarea {
   margin:5px 0 10px;
   border-radius:14px;
   border:1px solid var(--line);
-  background:#16171a;
+  background:var(--input);
   color:var(--text);
   font-size:15px;
   font-family:inherit;
@@ -240,13 +307,13 @@ input,select,textarea {
 
 textarea {
   resize:vertical;
-  min-height:130px;
+  min-height:150px;
   line-height:1.45;
   font-size:14px;
 }
 
 input:focus,select:focus,textarea:focus {
-  border-color:var(--accent);
+  border-color:var(--vio);
 }
 
 label {
@@ -278,7 +345,7 @@ label {
 }
 
 .conv {
-  background:#16171a;
+  background:var(--input);
   border-radius:14px;
   padding:11px;
   margin-top:8px;
@@ -287,7 +354,52 @@ label {
   line-height:1.45;
 }
 
-/* Красивая загрузка фото с превью */
+/* Заголовок секции: значок + название + подпись */
+.sec {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin-bottom:12px;
+}
+
+.sec-ic {
+  width:38px;
+  height:38px;
+  border-radius:12px;
+  background:var(--vio-bg);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:19px;
+  flex-shrink:0;
+}
+
+.sec-t {
+  font-size:15px;
+  font-weight:800;
+}
+
+.sec-s {
+  font-size:12px;
+  color:var(--mute);
+  margin-top:2px;
+  line-height:1.35;
+}
+
+/* Подсказка со вторым цветом */
+.note {
+  display:flex;
+  gap:10px;
+  padding:11px 12px;
+  margin:4px 0 12px;
+  border-radius:14px;
+  background:var(--vio-bg);
+  border-left:3px solid var(--vio);
+  font-size:13px;
+  line-height:1.45;
+}
+
+/* Загрузка фото с превью */
 .file-input-hidden {
   display:none;
 }
@@ -299,24 +411,23 @@ label {
   margin:6px 0 12px;
   padding:12px 14px;
   border-radius:16px;
-  border:1.5px dashed #3a3d46;
-  background:#16171a;
+  border:1.5px dashed var(--line);
+  background:var(--input);
   cursor:pointer;
   transition:.2s;
 }
 
 .file-drop.has-file {
   border-style:solid;
-  border-color:rgba(216,242,107,.45);
-  background:rgba(216,242,107,.04);
+  border-color:var(--ok);
+  background:var(--ok-bg);
 }
 
 .file-drop-icon {
   width:42px;
   height:42px;
   border-radius:12px;
-  background:rgba(216,242,107,.12);
-  color:var(--accent);
+  background:var(--vio-bg);
   display:flex;
   align-items:center;
   justify-content:center;
@@ -380,9 +491,50 @@ label {
   border-radius:6px;
 }
 
+/* Размеры кнопками */
+.size-row {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  margin:6px 0 14px;
+}
+
+.size-chip {
+  min-width:52px;
+  padding:11px 12px;
+  border-radius:13px;
+  border:1px solid var(--line);
+  background:var(--input);
+  color:var(--mute);
+  font-size:14px;
+  font-weight:700;
+  cursor:pointer;
+  transition:.15s;
+}
+
+.size-chip.on {
+  background:var(--ok-bg);
+  border-color:var(--ok);
+  color:var(--ok);
+  box-shadow:0 0 0 3px var(--ok-bg);
+}
+
+/* Подсказка под ценой */
+.price-hint {
+  min-height:20px;
+  margin:-4px 0 12px;
+  font-size:13px;
+  font-weight:700;
+  color:var(--ok);
+}
+
+.price-hint.warn {
+  color:var(--bad);
+}
+
 /* Шаблон и предпросмотр */
 .tpl-box {
-  background:#16171a;
+  background:var(--input);
   border:1px solid var(--line);
   border-radius:14px;
   padding:12px;
@@ -394,7 +546,7 @@ label {
 }
 
 .tpl-box a {
-  color:var(--accent);
+  color:var(--vio);
   text-decoration:none;
   font-weight:600;
 }
@@ -407,16 +559,40 @@ label {
 }
 
 .chip {
-  font-size:11px;
-  padding:4px 8px;
-  border-radius:8px;
-  background:var(--s2);
-  border:1px solid var(--line);
-  color:var(--accent);
+  font-size:12px;
+  padding:5px 9px;
+  border-radius:9px;
+  background:var(--vio-bg);
+  color:var(--vio);
+  font-weight:700;
   cursor:pointer;
 }
 
-/* Переключатель заказов */
+details.fold {
+  padding:0;
+}
+
+details.fold summary {
+  padding:14px 15px;
+  font-size:14px;
+  font-weight:700;
+  cursor:pointer;
+  list-style:none;
+}
+
+details.fold summary::-webkit-details-marker {
+  display:none;
+}
+
+details.fold[open] summary {
+  border-bottom:1px solid var(--line);
+}
+
+details.fold .tpl-box {
+  margin:12px 15px 15px;
+}
+
+/* Переключатель вкладок внутри раздела */
 .subtabs {
   display:flex;
   gap:8px;
@@ -453,7 +629,10 @@ label {
       <h1 id="title">Заказы</h1>
       <div class="rate" id="rate">Курс загружается…</div>
     </div>
-    <div class="brand-pill">VΛNTR</div>
+    <div class="hd-right">
+      <button class="icon-btn" id="themeBtn" aria-label="Сменить тему">☀️</button>
+      <div class="brand-pill">VΛNTR</div>
+    </div>
   </div>
 </div>
 
