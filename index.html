@@ -1,536 +1,13 @@
-<!DOCTYPE html>
-<html lang="ru" data-theme="dark">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-<script>document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';</script>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+const BOT_TOKEN = Deno.env.get("BOT_TOKEN") ?? "";
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SUPABASE_SERVICE_ROLE_KEY =
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-<title>VΛNTR Orders</title>
-
-<style>
-:root, [data-theme="dark"] {
-  --bg:#121214;
-  --top1:#24262b;
-  --s1:#1b1c20;
-  --s2:#23252a;
-  --card1:#212328;
-  --line:#2e3036;
-  --text:#f2f2f5;
-  --mute:#9b9ea8;
-  --accent:#d8f26b;
-  --accent-hi:#e3f87f;
-  --accent-t:#14160a;
-  --ink:#d8f26b;
-  --ink-bg:rgba(216,242,107,.10);
-  --ok:#7ee29b;
-  --ok-bg:rgba(126,226,155,.14);
-  --bad:#ff8585;
-  --cny:#ff5c63;
-  --vio:#9aa6ff;
-  --vio-bg:rgba(154,166,255,.12);
-  --input:#16171a;
-  --bar:rgba(30,31,35,.92);
-  --shadow:rgba(0,0,0,.28);
-  --glow:rgba(216,242,107,.32);
-}
-
-[data-theme="light"] {
-  --bg:#f2f3f6;
-  --top1:#ffffff;
-  --s1:#ffffff;
-  --s2:#eceef3;
-  --card1:#ffffff;
-  --line:#dde0e8;
-  --text:#17181c;
-  --mute:#686c78;
-  --accent:#c8e94f;
-  --accent-hi:#d6f26a;
-  --accent-t:#14160a;
-  --ink:#4d6a00;
-  --ink-bg:rgba(120,160,0,.12);
-  --ok:#16994f;
-  --ok-bg:rgba(22,153,79,.12);
-  --bad:#d63b3b;
-  --cny:#e0303c;
-  --vio:#4f5fe8;
-  --vio-bg:rgba(79,95,232,.10);
-  --input:#f3f4f8;
-  --bar:rgba(255,255,255,.94);
-  --shadow:rgba(30,35,60,.10);
-  --glow:rgba(150,190,20,.35);
-}
-
-*, *::before, *::after {
-  box-sizing:border-box;
-  -webkit-tap-highlight-color:transparent;
-}
-
-body {
-  margin:0;
-  background:var(--bg);
-  color:var(--text);
-  font-family:-apple-system,Segoe UI,Roboto,sans-serif;
-  padding-bottom:104px;
-  transition:background .25s, color .25s;
-}
-
-.top {
-  position:sticky;
-  top:0;
-  z-index:5;
-  padding:14px 16px 12px;
-  background:linear-gradient(180deg,var(--top1) 0%,var(--bg) 100%);
-  -webkit-backdrop-filter:blur(12px);
-  backdrop-filter:blur(12px);
-}
-
-.hd {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
-}
-
-.hd-left {
-  min-width:0;
-  flex:1;
-}
-
-.hd-right {
-  display:flex;
-  align-items:center;
-  gap:8px;
-  flex-shrink:0;
-}
-
-.brand-pill {
-  font-weight:900;
-  font-size:13px;
-  letter-spacing:1.4px;
-  color:var(--ink);
-  background:var(--ink-bg);
-  border:1px solid var(--ink-bg);
-  padding:6px 11px;
-  border-radius:12px;
-}
-
-.icon-btn {
-  width:36px;
-  height:36px;
-  border-radius:12px;
-  border:1px solid var(--line);
-  background:var(--s2);
-  color:var(--text);
-  font-size:16px;
-  cursor:pointer;
-  padding:0;
-}
-
-.top h1 {
-  margin:0;
-  font-size:21px;
-  line-height:1.2;
-  letter-spacing:.2px;
-}
-
-.rate {
-  display:inline-block;
-  margin-top:6px;
-  font-size:12px;
-  color:var(--ink);
-  background:var(--ink-bg);
-  padding:4px 10px;
-  border-radius:20px;
-}
-
-.cny {
-  color:var(--cny);
-  font-weight:800;
-}
-
-.tabs {
-  display:flex;
-  gap:6px;
-  padding:8px;
-  position:fixed;
-  left:12px;
-  right:12px;
-  bottom:calc(12px + env(safe-area-inset-bottom));
-  background:var(--bar);
-  -webkit-backdrop-filter:blur(14px);
-  backdrop-filter:blur(14px);
-  border:1px solid var(--line);
-  border-radius:22px;
-  box-shadow:0 10px 30px var(--shadow);
-  z-index:9;
-}
-
-.tab {
-  flex:1;
-  padding:12px 4px;
-  border:0;
-  border-radius:16px;
-  background:transparent;
-  color:var(--mute);
-  font-size:13px;
-  font-weight:600;
-  transition:.2s;
-  cursor:pointer;
-}
-
-.tab.on {
-  background:var(--accent);
-  color:var(--accent-t);
-  box-shadow:0 4px 16px var(--glow);
-}
-
-.wrap {
-  padding:6px 16px;
-}
-
-.card {
-  background:var(--card1);
-  border:1px solid var(--line);
-  border-radius:20px;
-  padding:15px;
-  margin-bottom:12px;
-  box-shadow:0 6px 20px var(--shadow);
-}
-
-.row {
-  display:flex;
-  gap:10px;
-  align-items:center;
-}
-
-.sp {
-  justify-content:space-between;
-}
-
-.item {
-  display:flex;
-  gap:12px;
-  padding:12px 0;
-  border-top:1px solid var(--line);
-  align-items:center;
-}
-
-.item .t {
-  font-weight:700;
-  font-size:14px;
-}
-
-.item .m,
-.m {
-  font-size:12px;
-  color:var(--mute);
-  margin-top:3px;
-}
-
-button.main {
-  width:100%;
-  padding:15px;
-  border:0;
-  border-radius:16px;
-  background:linear-gradient(180deg,var(--accent-hi),var(--accent));
-  color:var(--accent-t);
-  font-size:15px;
-  font-weight:800;
-  box-shadow:0 6px 18px var(--glow);
-  cursor:pointer;
-}
-
-button.main:disabled {
-  opacity:.55;
-}
-
-button.main:active,
-.tab:active,
-.file-drop:active,
-.size-chip:active {
-  transform:scale(.97);
-}
-
-button.ghost {
-  padding:8px 13px;
-  border:1px solid var(--line);
-  border-radius:12px;
-  background:var(--s2);
-  color:var(--text);
-  font-size:13px;
-  cursor:pointer;
-}
-
-input,select,textarea {
-  width:100%;
-  padding:13px;
-  margin:5px 0 10px;
-  border-radius:14px;
-  border:1px solid var(--line);
-  background:var(--input);
-  color:var(--text);
-  font-size:15px;
-  font-family:inherit;
-  outline:none;
-}
-
-textarea {
-  resize:vertical;
-  min-height:150px;
-  line-height:1.45;
-  font-size:14px;
-}
-
-input:focus,select:focus,textarea:focus {
-  border-color:var(--vio);
-}
-
-label {
-  display:block;
-  font-size:12px;
-  color:var(--mute);
-}
-
-.hide {
-  display:none !important;
-}
-
-.empty {
-  text-align:center;
-  color:var(--mute);
-  padding:40px 0;
-}
-
-.sec {
-  display:flex;
-  align-items:center;
-  gap:12px;
-  margin-bottom:12px;
-}
-
-.sec-ic {
-  width:38px;
-  height:38px;
-  border-radius:12px;
-  background:var(--vio-bg);
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  font-size:19px;
-  flex-shrink:0;
-}
-
-.sec-t {
-  font-size:15px;
-  font-weight:800;
-}
-
-.sec-s {
-  font-size:12px;
-  color:var(--mute);
-  margin-top:2px;
-  line-height:1.35;
-}
-
-.note {
-  display:flex;
-  gap:10px;
-  padding:11px 12px;
-  margin:4px 0 12px;
-  border-radius:14px;
-  background:var(--vio-bg);
-  border-left:3px solid var(--vio);
-  font-size:13px;
-  line-height:1.45;
-}
-
-.file-input-hidden {
-  display:none;
-}
-
-.file-drop {
-  display:flex;
-  align-items:center;
-  gap:12px;
-  margin:6px 0 12px;
-  padding:12px 14px;
-  border-radius:16px;
-  border:1.5px dashed var(--line);
-  background:var(--input);
-  cursor:pointer;
-  transition:.2s;
-}
-
-.file-drop.has-file {
-  border-style:solid;
-  border-color:var(--ok);
-  background:var(--ok-bg);
-}
-
-.file-drop-icon {
-  width:42px;
-  height:42px;
-  border-radius:12px;
-  background:var(--vio-bg);
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  font-size:20px;
-  flex-shrink:0;
-}
-
-.file-drop-text {
-  flex:1;
-  min-width:0;
-}
-
-.file-drop-title {
-  font-size:14px;
-  font-weight:700;
-  color:var(--text);
-}
-
-.file-drop-sub {
-  font-size:12px;
-  color:var(--mute);
-  margin-top:2px;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-
-.preview-strip {
-  display:flex;
-  flex-wrap:wrap;
-  gap:8px;
-  margin:0 0 12px;
-}
-
-.preview-thumb {
-  position:relative;
-  width:68px;
-  height:68px;
-  border-radius:14px;
-  overflow:hidden;
-  border:1px solid var(--line);
-  background:var(--s2);
-}
-
-.preview-thumb img {
-  width:100%;
-  height:100%;
-  object-fit:cover;
-  display:block;
-}
-
-.preview-thumb span {
-  position:absolute;
-  bottom:3px;
-  right:3px;
-  background:rgba(0,0,0,.7);
-  color:#fff;
-  font-size:10px;
-  font-weight:700;
-  padding:1px 5px;
-  border-radius:6px;
-}
-
-.size-row {
-  display:flex;
-  flex-wrap:wrap;
-  gap:8px;
-  margin:6px 0 14px;
-}
-
-.size-chip {
-  min-width:52px;
-  padding:11px 12px;
-  border-radius:13px;
-  border:1px solid var(--line);
-  background:var(--input);
-  color:var(--mute);
-  font-size:14px;
-  font-weight:700;
-  cursor:pointer;
-  transition:.15s;
-}
-
-.size-chip.on {
-  background:var(--ok-bg);
-  border-color:var(--ok);
-  color:var(--ok);
-  box-shadow:0 0 0 3px var(--ok-bg);
-}
-
-.price-hint {
-  min-height:20px;
-  margin:-4px 0 12px;
-  font-size:13px;
-  font-weight:700;
-  color:var(--ok);
-}
-
-.subtabs {
-  display:flex;
-  gap:8px;
-  margin:4px 0 14px;
-  padding:5px;
-  border-radius:15px;
-  background:var(--s1);
-  border:1px solid var(--line);
-}
-
-.subtab {
-  flex:1;
-  padding:11px 5px;
-  border:0;
-  border-radius:11px;
-  background:transparent;
-  color:var(--mute);
-  font-size:12px;
-  font-weight:700;
-  cursor:pointer;
-}
-
-.subtab.on {
-  background:var(--accent);
-  color:var(--accent-t);
-}
-</style>
-</head>
-
-<body>
-
-<div class="top">
-  <div class="hd">
-    <div class="hd-left">
-      <h1 id="title">Заказы</h1>
-      <div class="rate" id="rate">Курс загружается…</div>
-    </div>
-    <div class="hd-right">
-      <button class="icon-btn" id="themeBtn" aria-label="Сменить тему">☀️</button>
-      <div class="brand-pill">VΛNTR</div>
-    </div>
-  </div>
-</div>
-
-<div class="wrap" id="view"></div>
-
-<div class="tabs">
-  <button class="tab on" data-t="orders">Заказы</button>
-  <button class="tab" data-t="add">Добавить</button>
-  <button class="tab" data-t="publish">Публикация</button>
-  <button class="tab" data-t="stat">Прибыль</button>
-</div>
-
-<script>
-const SUPABASE_URL = 'https://oabfhrabmszvtciassfs.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_s7wXxo6hK27X_4u5WQf5HA_UG_4V_l5';
-const EDGE_FUNCTION_NAME = 'publish-card';
-const ADMIN_IDS = [7279916060];
+const ADMIN_ID = 7279916060;
+const CHANNEL_ID = -1003436919894;
+const LINK_GROUP_ID = -1003871205004; // Группа "Товары": карточка + ссылка на Pin-Duoduo
 
 const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛОЖЕНИЕ</b>
 📦 Артикул: <b>{article}</b>
@@ -549,813 +26,490 @@ const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛО
 🎨 Все палитры и цвета — в комментариях ниже!
 📩 Оформить заказ: @VANTERSHOPsupport`;
 
-const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
-const Y = '<span class="cny">¥</span>';
-const FORM_STATE_KEY = 'vantr_form_state_v1';
-
-// Файлы для очереди храним только в памяти до момента самой отправки
-const queueFilesMap = new Map();
-
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : {
-  ready: () => {},
-  expand: () => {},
-  initData: '',
-  initDataUnsafe: { user: { id: 7279916060 } },
-  setHeaderColor: () => {},
-  setBackgroundColor: () => {},
-  showAlert: m => alert(m),
-  showConfirm: (t, cb) => cb(confirm(t)),
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-tg.ready();
-tg.expand();
-
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-const $ = s => document.querySelector(s);
-
-let tab = 'orders';
-let orderTab = 'todo';
-let pubTab = 'card';
-let rate = 0;
-let postsList = [];
-let lastPhoto = null;
-let lastPublishedArticle = null;
-let postTemplate = localStorage.getItem('post_template') || DEFAULT_TEMPLATE;
-const pubSizes = new Set();
-let theme = localStorage.getItem('theme') || 'dark';
-let formState = loadFormState();
-
-function loadFormState() {
-  try {
-    const raw = localStorage.getItem(FORM_STATE_KEY);
-    if (!raw) {
-      return {
-        category: '', price: '', link: '', sizes: [],
-        useTimer: false, publishAt: '', status: 'published',
-        colorArticle: '', colorNote: '',
-        editArticle: '', editCategory: '', editPrice: '', editSizes: '', editLink: '', editStatus: 'published',
-        queue: [],
-      };
-    }
-    const p = JSON.parse(raw);
-    return {
-      category: p.category || '',
-      price: p.price || '',
-      link: p.link || '',
-      sizes: Array.isArray(p.sizes) ? p.sizes : [],
-      useTimer: Boolean(p.useTimer),
-      publishAt: p.publishAt || '',
-      status: p.status || 'published',
-      colorArticle: p.colorArticle || '',
-      colorNote: p.colorNote || '',
-      editArticle: p.editArticle || '',
-      editCategory: p.editCategory || '',
-      editPrice: p.editPrice || '',
-      editSizes: p.editSizes || '',
-      editLink: p.editLink || '',
-      editStatus: p.editStatus || 'published',
-      queue: Array.isArray(p.queue) ? p.queue : [],
-    };
-  } catch {
-    return {
-      category: '', price: '', link: '', sizes: [],
-      useTimer: false, publishAt: '', status: 'published',
-      colorArticle: '', colorNote: '',
-      editArticle: '', editCategory: '', editPrice: '', editSizes: '', editLink: '', editStatus: 'published',
-      queue: [],
-    };
-  }
-}
-
-function saveFormState() {
-  try { localStorage.setItem(FORM_STATE_KEY, JSON.stringify(formState)); } catch (_) {}
-}
-
-function clearCardDraftState() {
-  formState.category = '';
-  formState.price = '';
-  formState.link = '';
-  formState.sizes = [];
-  formState.useTimer = false;
-  formState.publishAt = '';
-  pubSizes.clear();
-  saveFormState();
-}
-
-const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
-if (!me || !ADMIN_IDS.includes(Number(me.id))) {
-  document.body.innerHTML = '<div class="empty">Нет доступа</div>';
-  throw new Error('denied');
-}
-
-function applyTheme() {
-  document.documentElement.dataset.theme = theme;
-  const bg = theme === 'light' ? '#f2f3f6' : '#121214';
-  try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (_) {}
-  const b = $('#themeBtn');
-  if (b) b.textContent = theme === 'light' ? '🌙' : '☀️';
-}
-
-const fmt = n => Math.round(n || 0).toLocaleString('ru-RU');
-const fmtRate = n => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
-const esc = s => (s ?? '').toString().replace(/[&<>"]/g, c => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'
-}[c]));
-const digits = s => String(s ?? '').replace(/\D/g, '');
-const fmtDigits = s => {
-  const d = digits(s).slice(0, 10);
-  return d ? Number(d).toLocaleString('ru-RU') : '';
-};
-
-function bindMoney(el, onChange) {
-  if (!el) return;
-  el.addEventListener('input', () => {
-    el.value = fmtDigits(el.value);
-    if (onChange) onChange();
-  });
-}
-
-function alertMsg(message) {
-  if (tg.showAlert) tg.showAlert(message);
-  else alert(message);
-}
-
-function formatArtCode(num) {
-  return 'N°' + String(Number(num) || 0).padStart(5, '0');
-}
-
-function statusLabel(st) {
-  return ({
-    published: 'Опубликован',
-    scheduled: 'По таймеру',
-    draft: 'Черновик',
-    archived: 'Архив',
-  })[st] || 'Опубликован';
-}
-
-function renderFilePreviews(inputEl, previewContainerId, dropLabelId, emptyText) {
-  const files = [...(inputEl.files || [])];
-  const box = document.getElementById(previewContainerId);
-  const label = document.getElementById(dropLabelId);
-  const drop = inputEl.closest('.file-drop');
-  if (!box || !label) return;
-
-  if (!files.length) {
-    box.innerHTML = '';
-    label.textContent = emptyText;
-    if (drop) drop.classList.remove('has-file');
-    return;
-  }
-
-  if (drop) drop.classList.add('has-file');
-  label.textContent = `Выбрано фото: ${files.length}`;
-  box.innerHTML = '';
-
-  files.forEach((file, idx) => {
-    const url = URL.createObjectURL(file);
-    const thumb = document.createElement('div');
-    thumb.className = 'preview-thumb';
-    thumb.innerHTML = `<img src="${url}" alt="preview"><span>${idx + 1}</span>`;
-    box.appendChild(thumb);
-  });
-}
-
-function startLiveClock() {
-  const rateEl = $('#rate');
-  if (!rateEl) return;
-
-  function tick() {
-    const nowStr = new Date().toLocaleTimeString('ru-RU', {
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
-    });
-    const ratePart = rate ? `1¥ = ${fmtRate(rate)} сум` : 'Курс не задан';
-    let clockSpan = rateEl.querySelector('#liveClock');
-    if (!clockSpan) {
-      rateEl.innerHTML = `${esc(ratePart)} · <span id="liveClock">${nowStr}</span>`;
-    } else {
-      rateEl.firstChild.textContent = `${ratePart} · `;
-      clockSpan.textContent = nowStr;
-    }
-  }
-
-  tick();
-  setInterval(tick, 1000);
-}
-
-async function callEdgeFunction(payload) {
-  const url = `${SUPABASE_URL}/functions/v1/${EDGE_FUNCTION_NAME}`;
-  const resp = await fetch(url, {
-    method: 'POST',
+function jsonResponse(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
     headers: {
-      'Content-Type': 'application/json',
-      'apikey': SUPABASE_KEY,
-      'Authorization': `Bearer ${SUPABASE_KEY}`,
+      ...corsHeaders,
+      "Content-Type": "application/json",
     },
-    body: JSON.stringify({ ...payload, initData: tg.initData || '' }),
-  });
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok || data.error) {
-    throw new Error(data.error || `Ошибка сервера (${resp.status})`);
-  }
-  return data;
-}
-
-async function uploadPhotoToStorage(file) {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const path = `tmp/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext || 'jpg'}`;
-  const { error } = await db.storage.from('photos').upload(path, file, {
-    cacheControl: '60', upsert: false,
-  });
-  if (error) throw new Error('Ошибка загрузки фото: ' + error.message);
-  const { data } = db.storage.from('photos').getPublicUrl(path);
-  return data.publicUrl;
-}
-
-function setTab(nextTab) {
-  tab = nextTab;
-  const titles = { orders: 'Заказы', add: 'Добавить', publish: 'Публикация', stat: 'Прибыль' };
-  $('#title').textContent = titles[nextTab] || 'VΛNTR';
-  document.querySelectorAll('.tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.t === nextTab));
-  render();
-}
-
-function render() {
-  const view = $('#view');
-  if (!view) return;
-  if (tab === 'orders') renderOrders(view);
-  else if (tab === 'add') renderAdd(view);
-  else if (tab === 'publish') renderPublish(view);
-  else if (tab === 'stat') renderStat(view);
-}
-
-function renderOrders(view) {
-  view.innerHTML = `
-    <div class="subtabs">
-      <button class="subtab ${orderTab === 'todo' ? 'on' : ''}" data-ot="todo">В работе</button>
-      <button class="subtab ${orderTab === 'done' ? 'on' : ''}" data-ot="done">Выполнено</button>
-    </div>
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">📦</div>
-        <div>
-          <div class="sec-t">${orderTab === 'todo' ? 'Активные заказы' : 'Завершённые заказы'}</div>
-          <div class="sec-s">Данные сохраняются локально и не сбрасываются при переключении вкладок</div>
-        </div>
-      </div>
-      <div class="empty">Раздел заказов готов.</div>
-    </div>
-  `;
-  view.querySelectorAll('.subtab').forEach(b => {
-    b.onclick = () => { orderTab = b.dataset.ot; renderOrders(view); };
   });
 }
 
-function renderAdd(view) {
-  view.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">⚡</div>
-        <div>
-          <div class="sec-t">Быстрый ввод</div>
-          <div class="sec-s">Введённые данные сохраняются при переходе в другие вкладки</div>
-        </div>
-      </div>
-      <label>Категория</label>
-      <input id="quickCat" placeholder="Например: Худи" value="${esc(formState.category)}">
-      <label>Цена (сум)</label>
-      <input id="quickPrice" inputmode="numeric" placeholder="180 000" value="${esc(formState.price)}">
-      <label>Ссылка на Pin-Duoduo</label>
-      <input id="quickLink" placeholder="https://..." value="${esc(formState.link)}">
-    </div>
-  `;
-  const catEl = $('#quickCat');
-  const priceEl = $('#quickPrice');
-  const linkEl = $('#quickLink');
-  catEl.oninput = () => { formState.category = catEl.value; saveFormState(); };
-  bindMoney(priceEl, () => { formState.price = priceEl.value; saveFormState(); });
-  linkEl.oninput = () => { formState.link = linkEl.value; saveFormState(); };
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 }
 
-function renderPublish(view) {
-  view.innerHTML = `
-    <div class="subtabs">
-      <button class="subtab ${pubTab === 'card' ? 'on' : ''}" data-pt="card">Карточка</button>
-      <button class="subtab ${pubTab === 'colors' ? 'on' : ''}" data-pt="colors">Расцветки</button>
-      <button class="subtab ${pubTab === 'manage' ? 'on' : ''}" data-pt="manage">Правка и статус</button>
-      <button class="subtab ${pubTab === 'tpl' ? 'on' : ''}" data-pt="tpl">Шаблон</button>
-    </div>
-    <div id="pubBody"></div>
-  `;
-  view.querySelectorAll('.subtab').forEach(b => {
-    b.onclick = () => { pubTab = b.dataset.pt; renderPublish(view); };
-  });
-  const bodyEl = $('#pubBody');
-  if (pubTab === 'card') renderPubCard(bodyEl);
-  else if (pubTab === 'colors') renderPubColors(bodyEl);
-  else if (pubTab === 'manage') renderPubManage(bodyEl);
-  else if (pubTab === 'tpl') renderPubTemplate(bodyEl);
+function escapeHtml(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"]/g, (ch) =>
+    ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+    }[ch] ?? ch)
+  );
 }
 
-function renderPubCard(container) {
-  pubSizes.clear();
-  (formState.sizes || []).forEach(s => pubSizes.add(s));
+function formatPrice(price: unknown): string {
+  const num = Number(String(price ?? "").replace(/\s+/g, ""));
+  if (!Number.isFinite(num) || num <= 0) return escapeHtml(price);
+  return Math.round(num).toLocaleString("ru-RU");
+}
 
-  const queueHtml = (formState.queue || []).length
-    ? formState.queue.map((q, idx) => `
-        <div class="item">
-          <div>
-            <div class="t">#${idx + 1} · ${esc(q.category || 'Без категории')} · ${esc(q.price || '0')} сум</div>
-            <div class="m">Время: ${esc(q.publishAt || 'Сразу')} · Размеры: ${esc((q.sizes || []).join(', ') || '—')}</div>
-          </div>
-        </div>
-      `).join('')
-    : '<div class="m">Очередь отложенных карточек пуста.</div>';
+function formatArticle(article: number): string {
+  return "N°" + String(article).padStart(5, "0");
+}
 
-  container.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">🖼</div>
-        <div>
-          <div class="sec-t">Новая карточка товара</div>
-          <div class="sec-s">Фото удаляется сразу после отправки, место в хранилище не забивается</div>
-        </div>
-      </div>
+function cleanCategory(category: string): string {
+  return category.replace(/^#+/, "").trim();
+}
 
-      <input type="file" id="cardPhotoInput" class="file-input-hidden" accept="image/*">
-      <div class="file-drop" id="cardPhotoDrop">
-        <div class="file-drop-icon">📷</div>
-        <div class="file-drop-text">
-          <div class="file-drop-title">Фото товара</div>
-          <div class="file-drop-sub" id="cardPhotoLabel">Нажмите, чтобы выбрать фото</div>
-        </div>
-      </div>
-      <div class="preview-strip" id="cardPhotoPreview"></div>
+async function hmacSha256(
+  key: Uint8Array,
+  message: string,
+): Promise<Uint8Array> {
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    key,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
 
-      <label>Категория (без #)</label>
-      <input id="pubCat" placeholder="Например: Футболки" value="${esc(formState.category)}">
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    cryptoKey,
+    new TextEncoder().encode(message),
+  );
 
-      <label>Цена (сум)</label>
-      <input id="pubPrice" inputmode="numeric" placeholder="160 000" value="${esc(formState.price)}">
-      <div class="price-hint" id="pubPriceHint"></div>
+  return new Uint8Array(signature);
+}
 
-      <label>Размеры в наличии</label>
-      <div class="size-row" id="pubSizeRow">
-        ${SIZES.map(sz => `<button type="button" class="size-chip ${pubSizes.has(sz) ? 'on' : ''}" data-sz="${sz}">${sz}</button>`).join('')}
-      </div>
+async function verifyTelegramInitData(initData: string): Promise<boolean> {
+  if (!BOT_TOKEN || !initData) return false;
 
-      <label>Ссылка на Pin-Duoduo (уйдёт только в группу «Товары»)</label>
-      <input id="pubLink" placeholder="https://mobile.yangkeduo.com/..." value="${esc(formState.link)}">
+  const params = new URLSearchParams(initData);
+  const receivedHash = params.get("hash");
 
-      <div class="note">
-        <span>⏱</span>
-        <div>
-          <label class="row" style="gap:8px;margin:0;cursor:pointer;color:var(--text);">
-            <input type="checkbox" id="useTimerChk" style="width:auto;margin:0;" ${formState.useTimer ? 'checked' : ''}>
-            <span><b>Поставить на таймер</b> (отложенная отправка)</span>
-          </label>
-          <div id="timerBox" class="${formState.useTimer ? '' : 'hide'}" style="margin-top:8px;">
-            <label>Дата и время отправки</label>
-            <input type="datetime-local" id="publishAtInput" value="${esc(formState.publishAt)}">
-          </div>
-        </div>
-      </div>
+  if (!receivedHash) return false;
 
-      <button class="main" id="publishBtn">${formState.useTimer ? 'Поставить по таймеру' : 'Опубликовать карточку'}</button>
-    </div>
+  params.delete("hash");
 
-    <div class="card">
-      <div class="row sp">
-        <div class="sec-t">Очередь карточек (${(formState.queue || []).length})</div>
-        <div class="row">
-          <button class="ghost" id="addToQueueBtn">+ В очередь</button>
-          <button class="ghost" id="runQueueBtn">Запустить очередь</button>
-        </div>
-      </div>
-      <div class="m" style="margin-top:4px;">Фото не грузятся заранее — улетают и удаляются только при запуске очереди (пауза 1.5 сек).</div>
-      <div style="margin-top:8px;">${queueHtml}</div>
-    </div>
-  `;
+  const authDate = Number(params.get("auth_date"));
+  if (!authDate || !Number.isFinite(authDate)) return false;
 
-  const fileInput = $('#cardPhotoInput');
-  const drop = $('#cardPhotoDrop');
-  const catEl = $('#pubCat');
-  const priceEl = $('#pubPrice');
-  const hintEl = $('#pubPriceHint');
-  const linkEl = $('#pubLink');
-  const useTimerChk = $('#useTimerChk');
-  const timerBox = $('#timerBox');
-  const publishAtInput = $('#publishAtInput');
-
-  function updatePriceHint() {
-    const val = Number(digits(priceEl.value));
-    if (!val) { hintEl.textContent = ''; return; }
-    hintEl.textContent = rate ? `≈ ${fmtRate(val / rate)} ¥ по курсу` : `Цена: ${fmt(val)} сум`;
+  const now = Math.floor(Date.now() / 1000);
+  if (now - authDate > 86400 || authDate > now + 60) {
+    return false;
   }
 
-  updatePriceHint();
-  drop.onclick = () => fileInput.click();
-  fileInput.onchange = () => {
-    renderFilePreviews(fileInput, 'cardPhotoPreview', 'cardPhotoLabel', 'Нажмите, чтобы выбрать фото');
-    if (fileInput.files && fileInput.files[0]) lastPhoto = fileInput.files[0];
-  };
-  catEl.oninput = () => { formState.category = catEl.value; saveFormState(); };
-  linkEl.oninput = () => { formState.link = linkEl.value; saveFormState(); };
-  bindMoney(priceEl, () => { formState.price = priceEl.value; saveFormState(); updatePriceHint(); });
-  useTimerChk.onchange = () => {
-    formState.useTimer = useTimerChk.checked;
-    timerBox.classList.toggle('hide', !formState.useTimer);
-    $('#publishBtn').textContent = formState.useTimer ? 'Поставить по таймеру' : 'Опубликовать карточку';
-    saveFormState();
-  };
-  publishAtInput.onchange = () => { formState.publishAt = publishAtInput.value; saveFormState(); };
+  const dataCheckString = Array.from(params.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
 
-  container.querySelectorAll('.size-chip').forEach(btn => {
-    btn.onclick = () => {
-      const sz = btn.dataset.sz;
-      if (pubSizes.has(sz)) { pubSizes.delete(sz); btn.classList.remove('on'); }
-      else { pubSizes.add(sz); btn.classList.add('on'); }
-      formState.sizes = [...pubSizes];
-      saveFormState();
-    };
-  });
+  const secretKey = await hmacSha256(
+    new TextEncoder().encode("WebAppData"),
+    BOT_TOKEN,
+  );
 
-  $('#publishBtn').onclick = async () => {
-    const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : lastPhoto;
-    if (!file) return alertMsg('Выбери фото товара перед публикацией.');
+  const calculatedHash = await hmacSha256(secretKey, dataCheckString);
 
-    const btn = $('#publishBtn');
-    btn.disabled = true;
-    const prevText = btn.textContent;
-    btn.textContent = 'Отправка…';
+  return bytesToHex(calculatedHash) === receivedHash.toLowerCase();
+}
 
-    try {
-      const photoUrl = await uploadPhotoToStorage(file);
-      const isScheduled = formState.useTimer && Boolean(formState.publishAt);
-      const publishAtIso = isScheduled ? new Date(formState.publishAt).toISOString() : null;
+async function telegramRequest(
+  method: string,
+  body: Record<string, unknown>,
+) {
+  const response = await fetch(
+    `https://api.telegram.org/bot${BOT_TOKEN}/${method}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    },
+  );
 
-      const res = await callEdgeFunction({
-        action: isScheduled ? 'schedule' : 'publish',
-        status: isScheduled ? 'scheduled' : 'published',
-        publishAt: publishAtIso,
-        photoUrl,
-        category: catEl.value.trim(),
-        price: digits(priceEl.value),
-        sizes: [...pubSizes].join(', '),
-        link: linkEl.value.trim(),
-        template: postTemplate,
+  const result = await response.json();
+
+  if (!response.ok || !result.ok) {
+    throw new Error(
+      result.description || `Telegram API error: ${response.status}`,
+    );
+  }
+
+  return result.result;
+}
+
+function getAdminDb() {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error(
+      "SUPABASE_URL или SUPABASE_SERVICE_ROLE_KEY не настроены в секретах функции",
+    );
+  }
+  return createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+}
+
+// Фото лежат в Supabase только пока Телеграм их не забрал.
+// После отправки удаляем файлы, чтобы хранилище (1 ГБ) не заполнялось.
+async function removePhotos(
+  db: ReturnType<typeof getAdminDb>,
+  urls: string[],
+) {
+  const names = urls
+    .filter((u) => typeof u === "string" && u.includes("/photos/"))
+    .map((u) => decodeURIComponent(u.split("/photos/")[1].split("?")[0]))
+    .filter(Boolean);
+
+  if (!names.length) return;
+
+  try {
+    await db.storage.from("photos").remove(names);
+  } catch (err) {
+    console.error("remove photos error:", err);
+  }
+}
+
+async function getNextArticle(
+  db: ReturnType<typeof getAdminDb>,
+): Promise<number> {
+  const { data, error } = await db
+    .from("posts")
+    .select("article")
+    .order("article", { ascending: false })
+    .limit(1);
+
+  if (error) throw error;
+
+  const maxArticle = data && data.length > 0 ? Number(data[0].article) || 0 : 0;
+  return maxArticle + 1;
+}
+
+async function getSavedTemplate(
+  db: ReturnType<typeof getAdminDb>,
+): Promise<string> {
+  try {
+    const { data } = await db
+      .from("settings")
+      .select("value")
+      .eq("key", "post_template")
+      .maybeSingle();
+
+    if (data?.value) return String(data.value);
+  } catch (_) {}
+  return DEFAULT_TEMPLATE;
+}
+
+async function getChannelDiscussionChatId(): Promise<number | null> {
+  try {
+    const chat = await telegramRequest("getChat", { chat_id: CHANNEL_ID });
+    if (chat?.linked_chat_id) {
+      return Number(chat.linked_chat_id);
+    }
+  } catch (_) {}
+  return null;
+}
+
+function renderBaseCaption(
+  template: string,
+  params: {
+    article: number;
+    category: string;
+    price: string;
+    sizes: string;
+  },
+): string {
+  const artStr = formatArticle(params.article);
+  const priceStr = formatPrice(params.price);
+  const catClean = cleanCategory(params.category);
+
+  const withoutLinkLines = template
+    .split("\n")
+    .filter((line) => !line.includes("{link}"))
+    .join("\n")
+    .replace(/\{link\}/g, "");
+
+  return withoutLinkLines
+    .replace(/\{article\}/g, escapeHtml(artStr))
+    .replace(/\{category\}/g, escapeHtml(catClean))
+    .replace(/\{price\}/g, priceStr)
+    .replace(/\{sizes\}/g, escapeHtml(params.sizes))
+    .trim();
+}
+
+function buildGroupCaption(baseCaption: string, link: string): string {
+  const cleanLink = link.trim();
+  if (!cleanLink) {
+    return baseCaption.slice(0, 1024);
+  }
+
+  const safeUrl = escapeHtml(cleanLink);
+  const footer = `\n\n\nСсылка на Pin-Duoduo:\n<a href="${safeUrl}">${safeUrl}</a>`;
+  const maxBaseLen = Math.max(0, 1024 - footer.length);
+
+  return (baseCaption.slice(0, maxBaseLen) + footer).slice(0, 1024);
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+
+  try {
+    if (!BOT_TOKEN) {
+      return jsonResponse(
+        { error: "BOT_TOKEN secret is not configured" },
+        500,
+      );
+    }
+
+    const body = await req.json();
+    const { initData } = body;
+
+    if (!initData || !(await verifyTelegramInitData(initData))) {
+      return jsonResponse({ error: "Telegram authorization failed" }, 401);
+    }
+
+    const params = new URLSearchParams(initData);
+    const userData = params.get("user");
+    if (!userData) {
+      return jsonResponse({ error: "Telegram user not found" }, 401);
+    }
+
+    const user = JSON.parse(userData);
+    if (Number(user.id) !== ADMIN_ID) {
+      return jsonResponse({ error: "Access denied" }, 403);
+    }
+
+    const action = body.action ?? "publish";
+
+    if (action === "publish") {
+      const photoUrl = String(body.photoUrl ?? body.photo ?? "").trim();
+      const category = String(body.category ?? "").trim();
+      const price = String(body.price ?? "").trim();
+      const sizes = String(body.sizes ?? "").trim();
+      const link = String(body.link ?? "").trim();
+
+      if (!photoUrl) {
+        return jsonResponse({ error: "Product photo is required" }, 400);
+      }
+
+      const db = getAdminDb();
+
+      const hasTemplate = typeof body.template === "string" &&
+        body.template.trim();
+
+      const [article, template] = await Promise.all([
+        getNextArticle(db),
+        hasTemplate
+          ? Promise.resolve(String(body.template).trim())
+          : getSavedTemplate(db),
+      ]);
+
+      const channelCaption = renderBaseCaption(template, {
+        article,
+        category,
+        price,
+        sizes,
+      }).slice(0, 1024);
+
+      const groupCaption = buildGroupCaption(channelCaption, link);
+
+      const [channelResult, groupResult] = await Promise.allSettled([
+        telegramRequest("sendPhoto", {
+          chat_id: CHANNEL_ID,
+          photo: photoUrl,
+          caption: channelCaption,
+          parse_mode: "HTML",
+        }),
+        telegramRequest("sendPhoto", {
+          chat_id: LINK_GROUP_ID,
+          photo: photoUrl,
+          caption: groupCaption,
+          parse_mode: "HTML",
+        }),
+      ]);
+
+      if (channelResult.status === "rejected") {
+        if (groupResult.status === "fulfilled") {
+          try {
+            await telegramRequest("deleteMessage", {
+              chat_id: LINK_GROUP_ID,
+              message_id: groupResult.value.message_id,
+            });
+          } catch (_) {}
+        }
+        await removePhotos(db, [photoUrl]);
+        throw channelResult.reason;
+      }
+
+      const channelPost = channelResult.value;
+      const groupPost = groupResult.status === "fulfilled"
+        ? groupResult.value
+        : null;
+      const groupError = groupResult.status === "rejected"
+        ? (groupResult.reason instanceof Error
+          ? groupResult.reason.message
+          : String(groupResult.reason))
+        : null;
+
+      const bestPhoto =
+        Array.isArray(channelPost.photo) && channelPost.photo.length > 0
+          ? channelPost.photo[channelPost.photo.length - 1].file_id
+          : photoUrl;
+
+      const { error: insertError } = await db.from("posts").insert({
+        article,
+        category: cleanCategory(category) || null,
+        price: price || null,
+        sizes: sizes || null,
+        link: link || null,
+        photo_id: bestPhoto,
+        channel_msg_id: channelPost.message_id ?? null,
+        group_msg_id: groupPost?.message_id ?? null,
+        discuss_msg_id: null,
       });
 
-      lastPublishedArticle = res.article || lastPublishedArticle;
-      fileInput.value = '';
-      lastPhoto = null;
-      renderFilePreviews(fileInput, 'cardPhotoPreview', 'cardPhotoLabel', 'Нажмите, чтобы выбрать фото');
-      clearCardDraftState();
-      renderPubCard(container);
-      alertMsg(res.message || 'Готово!');
-    } catch (err) {
-      alertMsg(err.message || 'Ошибка при отправке карточки');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = prevText;
+      await removePhotos(db, [photoUrl]);
+
+      if (insertError) {
+        throw new Error("Ошибка сохранения поста в БД: " + insertError.message);
+      }
+
+      return jsonResponse({
+        success: true,
+        article,
+        message: "Product published successfully",
+        channel_message_id: channelPost.message_id,
+        group_message_id: groupPost?.message_id ?? null,
+        group_error: groupError,
+      });
     }
-  };
 
-  $('#addToQueueBtn').onclick = () => {
-    const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : lastPhoto;
-    if (!file) return alertMsg('Сначала выбери фото товара.');
+    if (action === "colors") {
+      const article = Number(body.article);
+      const photos: string[] = Array.isArray(body.photos)
+        ? body.photos.map((u: unknown) => String(u ?? "").trim()).filter(Boolean)
+        : [];
 
-    const qId = 'q_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-    queueFilesMap.set(qId, file);
+      if (!article || !Number.isFinite(article)) {
+        return jsonResponse({ error: "Valid article is required" }, 400);
+      }
+      if (!photos.length) {
+        return jsonResponse({ error: "Color photos are required" }, 400);
+      }
 
-    formState.queue.push({
-      qId,
-      category: catEl.value.trim(),
-      price: digits(priceEl.value),
-      sizes: [...pubSizes],
-      link: linkEl.value.trim(),
-      publishAt: formState.publishAt || 'Сразу при запуске',
-    });
-    saveFormState();
-    fileInput.value = '';
-    lastPhoto = null;
-    renderPubCard(container);
-    alertMsg('Карточка добавлена в очередь.');
-  };
+      const db = getAdminDb();
 
-  $('#runQueueBtn').onclick = async () => {
-    if (!formState.queue.length) return alertMsg('Очередь пуста.');
-    const runBtn = $('#runQueueBtn');
-    runBtn.disabled = true;
+      const [postResult, discussionChatId] = await Promise.all([
+        db.from("posts").select("*").eq("article", article).single(),
+        getChannelDiscussionChatId(),
+      ]);
 
-    try {
-      while (formState.queue.length > 0) {
-        const item = formState.queue[0];
-        const file = queueFilesMap.get(item.qId);
-        if (!file) {
-          formState.queue.shift();
-          saveFormState();
-          continue;
-        }
+      const post = postResult.data;
 
-        const photoUrl = await uploadPhotoToStorage(file);
-        await callEdgeFunction({
-          action: 'publish',
-          status: 'published',
-          photoUrl,
-          category: item.category,
-          price: item.price,
-          sizes: (item.sizes || []).join(', '),
-          link: item.link,
-          template: postTemplate,
+      if (postResult.error || !post) {
+        return jsonResponse(
+          { error: `Пост с артикулом ${formatArticle(article)} не найден` },
+          404,
+        );
+      }
+
+      if (!discussionChatId) {
+        return jsonResponse(
+          {
+            error:
+              "У канала не найдена привязанная группа комментариев (linked_chat_id). Проверь настройки обсуждений канала.",
+          },
+          400,
+        );
+      }
+
+      if (discussionChatId === LINK_GROUP_ID && !post.discuss_msg_id) {
+        return jsonResponse(
+          {
+            error:
+              "Группа «Товары» совпадает с группой комментариев, а ID пересланного поста в комментариях не найден.",
+          },
+          400,
+        );
+      }
+
+      const replyToId = post.discuss_msg_id || undefined;
+      const captionText = `🎨 Расцветка к <b>${formatArticle(article)}</b>`;
+      const sentIds: number[] = [];
+
+      if (photos.length === 1) {
+        const sent = await telegramRequest("sendPhoto", {
+          chat_id: discussionChatId,
+          photo: photos[0],
+          caption: captionText,
+          parse_mode: "HTML",
+          ...(replyToId ? { reply_to_message_id: replyToId } : {}),
         });
+        if (sent?.message_id) sentIds.push(sent.message_id);
+      } else {
+        for (let i = 0; i < photos.length; i += 10) {
+          const chunk = photos.slice(i, i + 10);
+          const media = chunk.map((url, idx) => ({
+            type: "photo",
+            media: url,
+            ...(idx === 0
+              ? { caption: captionText, parse_mode: "HTML" }
+              : {}),
+          }));
 
-        queueFilesMap.delete(item.qId);
-        formState.queue.shift();
-        saveFormState();
+          const sentList = await telegramRequest("sendMediaGroup", {
+            chat_id: discussionChatId,
+            media,
+            ...(replyToId ? { reply_to_message_id: replyToId } : {}),
+          });
 
-        if (formState.queue.length > 0) {
-          await new Promise(r => setTimeout(r, 1500));
+          if (Array.isArray(sentList)) {
+            for (const msg of sentList) {
+              if (msg?.message_id) sentIds.push(msg.message_id);
+            }
+          }
         }
       }
-      renderPubCard(container);
-      alertMsg('Все карточки отправлены, фото удалены!');
-    } catch (err) {
-      alertMsg('Остановка очереди: ' + (err.message || 'ошибка'));
-      renderPubCard(container);
-    } finally {
-      runBtn.disabled = false;
-    }
-  };
-}
 
-function renderPubColors(container) {
-  const defaultArt = formState.colorArticle || (lastPublishedArticle ? String(lastPublishedArticle) : '');
-  container.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">🎨</div>
-        <div>
-          <div class="sec-t">Расцветки в комментарии</div>
-          <div class="sec-s">Текст и артикул не сбрасываются при переходе по вкладкам</div>
-        </div>
-      </div>
+      await removePhotos(db, photos);
 
-      <label>Номер артикула (только цифры)</label>
-      <input id="colorArt" inputmode="numeric" placeholder="Например: 1" value="${esc(defaultArt)}">
-
-      <label>Комментарий / заметка к расцветке</label>
-      <input id="colorNote" placeholder="Например: чёрный, серый, олива" value="${esc(formState.colorNote)}">
-
-      <input type="file" id="colorPhotosInput" class="file-input-hidden" accept="image/*" multiple>
-      <div class="file-drop" id="colorPhotosDrop">
-        <div class="file-drop-icon">🌈</div>
-        <div class="file-drop-text">
-          <div class="file-drop-title">Фото расцветок</div>
-          <div class="file-drop-sub" id="colorPhotosLabel">Выберите одно или несколько фото</div>
-        </div>
-      </div>
-      <div class="preview-strip" id="colorPhotosPreview"></div>
-
-      <button class="main" id="sendColorsBtn">Отправить расцветки в комментарии</button>
-    </div>
-  `;
-
-  const artEl = $('#colorArt');
-  const noteEl = $('#colorNote');
-  const inputEl = $('#colorPhotosInput');
-  const dropEl = $('#colorPhotosDrop');
-
-  artEl.oninput = () => { formState.colorArticle = digits(artEl.value); artEl.value = formState.colorArticle; saveFormState(); };
-  noteEl.oninput = () => { formState.colorNote = noteEl.value; saveFormState(); };
-  dropEl.onclick = () => inputEl.click();
-  inputEl.onchange = () => renderFilePreviews(inputEl, 'colorPhotosPreview', 'colorPhotosLabel', 'Выберите одно или несколько фото');
-
-  $('#sendColorsBtn').onclick = async () => {
-    const articleNum = Number(digits(artEl.value));
-    const files = [...(inputEl.files || [])];
-    if (!articleNum) return alertMsg('Укажи номер артикула.');
-    if (!files.length) return alertMsg('Выбери хотя бы одно фото расцветки.');
-
-    const btn = $('#sendColorsBtn');
-    btn.disabled = true;
-    btn.textContent = 'Загрузка и отправка…';
-
-    try {
-      const urls = [];
-      for (const f of files) urls.push(await uploadPhotoToStorage(f));
-      await callEdgeFunction({ action: 'colors', article: articleNum, photos: urls });
-      inputEl.value = '';
-      formState.colorNote = '';
-      saveFormState();
-      renderPubColors(container);
-      alertMsg(`Расцветки к ${formatArtCode(articleNum)} отправлены!`);
-    } catch (err) {
-      alertMsg(err.message || 'Ошибка отправки расцветок');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Отправить расцветки в комментарии';
-    }
-  };
-}
-
-function renderPubManage(container) {
-  container.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">✏️</div>
-        <div>
-          <div class="sec-t">Правка поста и статус</div>
-          <div class="sec-s">Редактируйте опубликованные посты и меняйте статус без удаления</div>
-        </div>
-      </div>
-
-      <label>Номер артикула (только цифры)</label>
-      <input id="editArt" inputmode="numeric" placeholder="Например: 1" value="${esc(formState.editArticle)}">
-
-      <label>Статус поста</label>
-      <select id="editStatus">
-        <option value="published" ${formState.editStatus === 'published' ? 'selected' : ''}>Опубликован</option>
-        <option value="scheduled" ${formState.editStatus === 'scheduled' ? 'selected' : ''}>По таймеру</option>
-        <option value="draft" ${formState.editStatus === 'draft' ? 'selected' : ''}>Черновик</option>
-        <option value="archived" ${formState.editStatus === 'archived' ? 'selected' : ''}>Архив</option>
-      </select>
-
-      <label>Новая категория</label>
-      <input id="editCat" placeholder="Например: Толстовки" value="${esc(formState.editCategory)}">
-
-      <label>Новая цена (сум)</label>
-      <input id="editPrice" inputmode="numeric" placeholder="190 000" value="${esc(formState.editPrice)}">
-
-      <label>Новые размеры</label>
-      <input id="editSizes" placeholder="M, L, XL" value="${esc(formState.editSizes)}">
-
-      <label>Новая ссылка на Pin-Duoduo</label>
-      <input id="editLink" placeholder="https://..." value="${esc(formState.editLink)}">
-
-      <button class="main" id="saveEditBtn">Сохранить правки и статус</button>
-    </div>
-
-    <div class="card">
-      <div class="row sp">
-        <div class="sec-t">Последние посты в базе</div>
-        <button class="ghost" id="refreshPostsBtn">Обновить</button>
-      </div>
-      <div id="postsListBox" style="margin-top:8px;">
-        <div class="m">Нажмите «Обновить», чтобы загрузить список постов.</div>
-      </div>
-    </div>
-  `;
-
-  const artEl = $('#editArt');
-  const statusEl = $('#editStatus');
-  const catEl = $('#editCat');
-  const priceEl = $('#editPrice');
-  const sizesEl = $('#editSizes');
-  const linkEl = $('#editLink');
-
-  artEl.oninput = () => { formState.editArticle = digits(artEl.value); artEl.value = formState.editArticle; saveFormState(); };
-  statusEl.onchange = () => { formState.editStatus = statusEl.value; saveFormState(); };
-  catEl.oninput = () => { formState.editCategory = catEl.value; saveFormState(); };
-  linkEl.oninput = () => { formState.editLink = linkEl.value; saveFormState(); };
-  bindMoney(priceEl, () => { formState.editPrice = priceEl.value; saveFormState(); });
-  sizesEl.oninput = () => { formState.editSizes = sizesEl.value; saveFormState(); };
-
-  $('#saveEditBtn').onclick = async () => {
-    const articleNum = Number(digits(artEl.value));
-    if (!articleNum) return alertMsg('Укажи номер артикула.');
-    const btn = $('#saveEditBtn');
-    btn.disabled = true;
-    btn.textContent = 'Сохранение…';
-
-    try {
-      const payload = { action: 'edit', article: articleNum, status: statusEl.value, template: postTemplate };
-      if (catEl.value.trim()) payload.category = catEl.value.trim();
-      if (digits(priceEl.value)) payload.price = digits(priceEl.value);
-      if (sizesEl.value.trim()) payload.sizes = sizesEl.value.trim();
-      if (linkEl.value.trim()) payload.link = linkEl.value.trim();
-      const res = await callEdgeFunction(payload);
-      alertMsg(res.message || 'Пост обновлён!');
-    } catch (err) {
-      alertMsg(err.message || 'Ошибка правки поста');
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Сохранить правки и статус';
-    }
-  };
-
-  async function loadPosts() {
-    const box = $('#postsListBox');
-    box.innerHTML = '<div class="m">Загрузка…</div>';
-    try {
-      const res = await callEdgeFunction({ action: 'list_posts' });
-      postsList = res.posts || [];
-      if (!postsList.length) { box.innerHTML = '<div class="m">Постов пока нет.</div>'; return; }
-      box.innerHTML = postsList.map(p => `
-        <div class="item">
-          <div style="flex:1;">
-            <div class="t">${esc(formatArtCode(p.article))} · ${esc(p.category || '—')}</div>
-            <div class="m">Цена: ${esc(p.price ? fmt(p.price) + ' сум' : '—')} · Статус: <b>${esc(statusLabel(p.status))}</b></div>
-          </div>
-          <button class="ghost pick-post-btn" data-art="${p.article}">Править</button>
-        </div>
-      `).join('');
-      box.querySelectorAll('.pick-post-btn').forEach(b => {
-        b.onclick = () => {
-          const found = postsList.find(x => Number(x.article) === Number(b.dataset.art));
-          if (!found) return;
-          formState.editArticle = String(found.article);
-          formState.editCategory = found.category || '';
-          formState.editPrice = found.price ? fmtDigits(found.price) : '';
-          formState.editSizes = found.sizes || '';
-          formState.editLink = found.link || '';
-          formState.editStatus = found.status || 'published';
-          saveFormState();
-          renderPubManage(container);
-        };
+      return jsonResponse({
+        success: true,
+        article,
+        sent_message_ids: sentIds,
       });
-    } catch (err) {
-      box.innerHTML = `<div class="m" style="color:var(--bad);">${esc(err.message)}</div>`;
     }
+
+    return jsonResponse({ error: "Unknown action" }, 400);
+  } catch (error) {
+    console.error("publish-card error:", error);
+
+    return jsonResponse(
+      {
+        error: error instanceof Error
+          ? error.message
+          : "Internal server error",
+      },
+      500,
+    );
   }
-
-  $('#refreshPostsBtn').onclick = loadPosts;
-}
-
-function renderPubTemplate(container) {
-  container.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">📝</div>
-        <div>
-          <div class="sec-t">Шаблон публикации</div>
-          <div class="sec-s">Теги: {article}, {category}, {price}, {sizes}</div>
-        </div>
-      </div>
-      <textarea id="tplEditor">${esc(postTemplate)}</textarea>
-      <div class="row">
-        <button class="main" id="saveTplBtn">Сохранить шаблон</button>
-        <button class="ghost" id="resetTplBtn">Сброс</button>
-      </div>
-    </div>
-  `;
-  $('#saveTplBtn').onclick = () => {
-    postTemplate = $('#tplEditor').value.trim() || DEFAULT_TEMPLATE;
-    localStorage.setItem('post_template', postTemplate);
-    alertMsg('Шаблон сохранён.');
-  };
-  $('#resetTplBtn').onclick = () => {
-    postTemplate = DEFAULT_TEMPLATE;
-    localStorage.setItem('post_template', postTemplate);
-    $('#tplEditor').value = postTemplate;
-    alertMsg('Шаблон сброшен к стандартному.');
-  };
-}
-
-function renderStat(view) {
-  view.innerHTML = `
-    <div class="card">
-      <div class="sec">
-        <div class="sec-ic">💹</div>
-        <div>
-          <div class="sec-t">Курс юаня (${Y}) к суму</div>
-          <div class="sec-s">Используется для подсказки цены в карточке</div>
-        </div>
-      </div>
-      <label>Курс 1 ¥ в сумах</label>
-      <input id="rateInput" inputmode="decimal" placeholder="Например: 1780" value="${rate ? esc(String(rate)) : ''}">
-      <button class="main" id="saveRateBtn">Сохранить курс</button>
-    </div>
-  `;
-  $('#saveRateBtn').onclick = () => {
-    const num = Number(String($('#rateInput').value).replace(',', '.').replace(/[^\d.]/g, ''));
-    if (!num || num <= 0) return alertMsg('Введи корректный курс.');
-    rate = num;
-    localStorage.setItem('vantr_rate', String(rate));
-    alertMsg(`Курс обновлён: 1 ¥ = ${fmtRate(rate)} сум`);
-  };
-}
-
-$('#themeBtn').onclick = () => {
-  theme = theme === 'dark' ? 'light' : 'dark';
-  localStorage.setItem('theme', theme);
-  applyTheme();
-};
-
-document.querySelectorAll('.tabs .tab').forEach(b => {
-  b.onclick = () => setTab(b.dataset.t);
 });
-
-const savedRate = Number(localStorage.getItem('vantr_rate'));
-if (savedRate > 0) rate = savedRate;
-
-applyTheme();
-startLiveClock();
-setTab(tab);
-
-setInterval(() => {
-  callEdgeFunction({ action: 'process_due' }).catch(() => {});
-}, 30000);
-</script>
-
-</body>
-</html>
