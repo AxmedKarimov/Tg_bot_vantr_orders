@@ -1,4 +1,4 @@
-/* VΛNTR Orders · app.js · версия 3.0 */
+/* VΛNTR Orders · app.js · версия 3.0 (упрощ. заказы) */
 
 /* ---------- ИНИЦИАЛИЗАЦИЯ ---------- */
 const APP_VERSION = '3.0';
@@ -12,9 +12,11 @@ const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛО
 💸 <b>СТОИМОСТЬ</b>
 🏷 Цена: <b>{price} сум</b> (+ карго)
 📐 Размеры в наличии: <b>{sizes}</b>
+
 🚚 <b>ДОСТАВКА</b>
 ✈️ Авиа: 7–10 дней (15 000 сум / 100 г)
 🚛 Авто: 15–20 дней (10 000 сум / 100 г)
+
 🛡 Гарантия возврата при наличии брака
 🎨 Все палитры и цвета — в комментариях ниже!
 📩 Оформить заказ: @VANTERSHOPsupport`;
@@ -22,14 +24,12 @@ const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛО
 const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
 const Y = '<span class="cny">¥</span>'; // красный значок юаня
 
-// статусы позиции заказа
+// только два статуса позиции заказа
 const STAGES = [
-  { k: 'todo', t: 'К заказу', btn: 'Заказал ✓', next: 'ordered', prev: null },
-  { k: 'ordered', t: 'В пути', btn: 'Приехало ✓', next: 'arrived', prev: 'todo' },
-  { k: 'arrived', t: 'Приехало', btn: 'Выдал ✓', next: 'delivered', prev: 'ordered' },
-  { k: 'delivered', t: 'Выдано', btn: null, next: null, prev: 'arrived' }
+  { k: 'todo', t: 'Нужно заказать', btn: 'Заказано ✓', next: 'done' },
+  { k: 'done', t: 'Заказано',       btn: '← Вернуть',  next: 'todo' }
 ];
-const stageOf = i => STAGES.some(s => s.k === i.stage) ? i.stage : (i.ordered ? 'ordered' : 'todo');
+const stageOf = i => (i.ordered ? 'done' : 'todo');
 
 const tg = window.Telegram.WebApp;
 tg.ready();
@@ -340,17 +340,20 @@ function render() {
 
   if (tab === 'orders') {
     title.textContent = 'Заказы';
-    const counts = {};
-    STAGES.forEach(s => counts[s.k] = 0);
+    const counts = { todo: 0, done: 0 };
     orders.forEach(o => (o.items || []).forEach(i => counts[stageOf(i)]++));
 
     view.innerHTML = `
-      <div class="subtabs four">
-        ${STAGES.map(s => `<button class="subtab ${orderTab === s.k ? 'on' : ''}" data-order-tab="${s.k}">${s.t}<small>${counts[s.k]}</small></button>`).join('')}
+      <div class="subtabs">
+        <button class="subtab ${orderTab === 'todo' ? 'on' : ''}" data-order-tab="todo">Нужно заказать<small>${counts.todo}</small></button>
+        <button class="subtab ${orderTab === 'done' ? 'on' : ''}" data-order-tab="done">Заказано<small>${counts.done}</small></button>
       </div>
       ${listHtml(orderTab)}
     `;
-    view.querySelectorAll('[data-order-tab]').forEach(b => b.onclick = () => { orderTab = b.dataset.orderTab; render(); });
+    view.querySelectorAll('[data-order-tab]').forEach(b => b.onclick = () => {
+      orderTab = b.dataset.orderTab;
+      render();
+    });
   }
 
   if (tab === 'add') {
@@ -374,15 +377,13 @@ function render() {
 
 /* ---------- СПИСОК ЗАКАЗОВ ---------- */
 function listHtml(stage) {
-  const info = STAGES.find(s => s.k === stage);
   let html = '';
-
   orders.forEach(o => {
     const its = (o.items || []).filter(i => stageOf(i) === stage);
     if (!its.length) return;
     const qty = its.reduce((s, i) => s + (Number(i.qty) || 0), 0);
 
-    html += `<div class="card"><div class="row sp"><b>${esc(clientName(o.client_id))}</b><span class="badge ${stage === 'delivered' || stage === 'arrived' ? 'g' : ''}">${qty} шт</span></div>`;
+    html += `<div class="card"><div class="row sp"><b>${esc(clientName(o.client_id))}</b><span class="badge ${stage === 'done' ? 'g' : ''}">${qty} шт</span></div>`;
 
     its.forEach(i => {
       html += `
@@ -393,8 +394,9 @@ function listHtml(stage) {
             <div class="m">Размер: ${esc(i.size)} · Цвет: ${esc(i.color)}</div>
             <div class="m">Закупка ${fmt(i.cost_cny)} ${Y} · Клиенту ${fmt(i.price_uzs)} сум</div>
             <div class="item-actions">
-              ${info.next ? `<button class="btn-go" onclick="moveItem(${i.id}, '${info.next}')">${info.btn}</button>` : ''}
-              ${info.prev ? `<button class="ghost" onclick="moveItem(${i.id}, '${info.prev}')">← назад</button>` : ''}
+              <button class="${stage === 'done' ? 'ghost' : 'btn-go'}" onclick="toggleOrdered(${i.id})">
+                ${stage === 'done' ? '← Вернуть в заказы' : 'Заказано ✓'}
+              </button>
               <button class="ghost" onclick="editItem(${i.id})">Изменить</button>
               <button class="ghost" onclick="delItem(${i.id})">Удалить</button>
             </div>
@@ -408,21 +410,19 @@ function listHtml(stage) {
   return html || '<div class="empty">Здесь пока пусто</div>';
 }
 
-async function moveItem(id, stage) {
+async function toggleOrdered(id) {
   let it = null;
   orders.forEach(o => (o.items || []).forEach(i => { if (i.id === id) it = i; }));
   if (!it) return;
 
-  const before = { stage: it.stage, ordered: it.ordered };
-  it.stage = stage;
-  it.ordered = stage !== 'todo';
+  const newVal = !it.ordered;
+  it.ordered = newVal;
   render(); // сразу показываем результат, не ждём сервер
 
   try {
-    await callFn('setStage', { id, stage });
+    await callFn('toggleItem', { id, ordered: newVal });
   } catch (e) {
-    it.stage = before.stage;
-    it.ordered = before.ordered;
+    it.ordered = !newVal;
     render();
     alertMsg('Не получилось: ' + e.message);
   }
@@ -453,7 +453,7 @@ async function editItem(id) {
 /* ---------- СТАТИСТИКА ---------- */
 function statHtml() {
   let costCny = 0, revUzs = 0, n = 0;
-  orders.forEach(o => (o.items || []).filter(i => stageOf(i) !== 'todo').forEach(i => {
+  orders.forEach(o => (o.items || []).filter(i => i.ordered).forEach(i => {
     costCny += Number(i.cost_cny || 0) * Number(i.qty || 0);
     revUzs += Number(i.price_uzs || 0) * Number(i.qty || 0);
     n += Number(i.qty || 0);
@@ -824,7 +824,7 @@ function syncSizeChips() {
   document.querySelectorAll('.size-chip').forEach(c => c.classList.toggle('on', pubSizes.has(c.dataset.size)));
 }
 
-/* черновик (текст, цена, размеры) переживает закрытие приложения */
+// черновик (текст, цена, размеры) переживает закрытие приложения
 function savePubDraft() {
   if (editArticle) return;
   try {
