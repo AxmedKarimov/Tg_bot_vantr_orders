@@ -625,6 +625,19 @@ details.fold .tpl-box {
 .count { color:var(--vio); font-size:12px; font-weight:700; margin-top:4px; }
 .err-text { color:var(--bad); font-size:12px; font-weight:600; margin-top:4px; line-height:1.4; }
 .mini-row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  /* запланированные + расцветки */
+.sched-item { padding:12px 0; border-top:1px solid var(--line); }
+.sched-item:first-child { border-top:0; padding-top:2px; }
+.sched-time { font-weight:800; font-size:14px; }
+.count { color:var(--vio); font-size:12px; font-weight:700; margin-top:4px; }
+.err-text { color:var(--bad); font-size:12px; font-weight:600; margin-top:4px; line-height:1.4; }
+.mini-row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+
+/* фолдер расцветок аккуратнее */
+details.fold summary { display:flex; align-items:center; gap:8px; }
+details.fold summary::-webkit-details-marker { display:none; }
+details.fold summary::after { content:'▼'; font-size:10px; color:var(--mute); margin-left:auto; transition:transform .2s; }
+details.fold[open] summary::after { transform:rotate(180deg); }
 </style>
 </head>
 
