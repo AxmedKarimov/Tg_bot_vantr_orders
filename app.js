@@ -1,7 +1,7 @@
-/* VΛNTR Orders · app.js · версия 3.0 (упрощ. заказы) */
+/* VΛNTR Orders · app.js · версия 3.1 */
 
 /* ---------- ИНИЦИАЛИЗАЦИЯ ---------- */
-const APP_VERSION = '3.0';
+const APP_VERSION = '3.1';
 const SUPABASE_URL = 'https://oabfhrabmszvtciassfs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_s7wXxo6hK27X_4u5WQf5HA_UG_4V_l5';
 const ADMIN_IDS = [7279916060];
@@ -12,11 +12,9 @@ const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛО
 💸 <b>СТОИМОСТЬ</b>
 🏷 Цена: <b>{price} сум</b> (+ карго)
 📐 Размеры в наличии: <b>{sizes}</b>
-
 🚚 <b>ДОСТАВКА</b>
 ✈️ Авиа: 7–10 дней (15 000 сум / 100 г)
 🚛 Авто: 15–20 дней (10 000 сум / 100 г)
-
 🛡 Гарантия возврата при наличии брака
 🎨 Все палитры и цвета — в комментариях ниже!
 📩 Оформить заказ: @VANTERSHOPsupport`;
@@ -24,12 +22,14 @@ const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛО
 const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
 const Y = '<span class="cny">¥</span>'; // красный значок юаня
 
-// только два статуса позиции заказа
+// статусы позиции заказа
 const STAGES = [
-  { k: 'todo', t: 'Нужно заказать', btn: 'Заказано ✓', next: 'done' },
-  { k: 'done', t: 'Заказано',       btn: '← Вернуть',  next: 'todo' }
+  { k: 'todo', t: 'К заказу', btn: 'Заказал ✓', next: 'ordered', prev: null },
+  { k: 'ordered', t: 'В пути', btn: 'Приехало ✓', next: 'arrived', prev: 'todo' },
+  { k: 'arrived', t: 'Приехало', btn: 'Выдал ✓', next: 'delivered', prev: 'ordered' },
+  { k: 'delivered', t: 'Выдано', btn: null, next: null, prev: 'arrived' }
 ];
-const stageOf = i => (i.ordered ? 'done' : 'todo');
+const stageOf = i => STAGES.some(s => s.k === i.stage) ? i.stage : (i.ordered ? 'ordered' : 'todo');
 
 const tg = window.Telegram.WebApp;
 tg.ready();
@@ -55,6 +55,11 @@ let editArticle = null;     // если не null, главная форма р�
 let useTimer = false;       // публикация по таймеру
 let colorFiles = [];        // файлы расцветок текущей карточки
 const pubSizes = new Set();
+let payFilter = 'all';          // все / не оплачено / оплачено
+const openGroups = new Set();   // раскрытые клиенты в заказах
+let editingItem = null;         // позиция, которая сейчас правится
+let panelClient = null;         // клиент с открытой панелью «имя / объединить»
+let preClient = null;           // клиент, выбранный кнопкой «+ товар»
 const panes = {};           // готовые вкладки: поля остаются заполненными при переключении
 
 const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
@@ -205,7 +210,7 @@ function compressImage(file, max, quality) {
 
 // сжимаем; если телефон не справился, отправляем оригинал
 async function prepareBlob(file, kind) {
-  const [max, q] = kind === 'item' ? [800, 0.7] : [1280, 0.82];
+  const [max, q] = kind === 'item' ? [560, 0.68] : [1280, 0.82];
   try {
     const blob = await withTimeout(compressImage(file, max, q), 12000, 'Сжатие фото');
     return { blob, type: 'image/jpeg', ext: 'jpg' };
@@ -340,26 +345,35 @@ function render() {
 
   if (tab === 'orders') {
     title.textContent = 'Заказы';
-    const counts = { todo: 0, done: 0 };
+    const shown = STAGES.filter(x => x.k !== 'delivered'); // «Выдано» живёт в профиле
+    const counts = {};
+    STAGES.forEach(x => counts[x.k] = 0);
     orders.forEach(o => (o.items || []).forEach(i => counts[stageOf(i)]++));
+    if (!shown.some(x => x.k === orderTab)) orderTab = 'todo';
 
     view.innerHTML = `
       <div class="subtabs">
-        <button class="subtab ${orderTab === 'todo' ? 'on' : ''}" data-order-tab="todo">Нужно заказать<small>${counts.todo}</small></button>
-        <button class="subtab ${orderTab === 'done' ? 'on' : ''}" data-order-tab="done">Заказано<small>${counts.done}</small></button>
+        ${shown.map(x => `<button class="subtab ${orderTab === x.k ? 'on' : ''}" data-order-tab="${x.k}">${x.t}<small>${counts[x.k]}</small></button>`).join('')}
+      </div>
+      <div class="seg" style="margin-top:0">
+        ${[['all', 'Все'], ['unpaid', 'Не оплачено'], ['paid', 'Оплачено']].map(p => `<button type="button" class="seg-b ${payFilter === p[0] ? 'on' : ''}" data-pay="${p[0]}">${p[1]}</button>`).join('')}
       </div>
       ${listHtml(orderTab)}
     `;
-    view.querySelectorAll('[data-order-tab]').forEach(b => b.onclick = () => {
-      orderTab = b.dataset.orderTab;
-      render();
-    });
+    view.querySelectorAll('[data-order-tab]').forEach(b => b.onclick = () => { orderTab = b.dataset.orderTab; render(); });
+    view.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => { payFilter = b.dataset.pay; render(); });
+    bindMoney($('#ei-price'));
   }
 
   if (tab === 'add') {
     title.textContent = 'Добавить заказ';
     mountPane('add', formHtml, bindForm);
     refreshClientOptions();
+    if (preClient) {
+      $('#cl').value = String(preClient);
+      $('#newc').classList.add('hide');
+      preClient = null;
+    }
   }
 
   if (tab === 'publish') {
@@ -369,60 +383,203 @@ function render() {
   }
 
   if (tab === 'stat') {
-    title.textContent = 'Прибыль';
+    title.textContent = 'Профиль';
     view.innerHTML = statHtml();
     bindStatCalc();
   }
 }
 
-/* ---------- СПИСОК ЗАКАЗОВ ---------- */
-function listHtml(stage) {
-  let html = '';
-  orders.forEach(o => {
-    const its = (o.items || []).filter(i => stageOf(i) === stage);
-    if (!its.length) return;
-    const qty = its.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+/* ---------- СПИСОК ЗАКАЗОВ (по клиентам) ---------- */
+const norm = x => String(x || '').trim().toLowerCase().replace(/^@/, '');
+const itemSum = i => Number(i.price_uzs || 0) * Number(i.qty || 0);
+const allItems = () => orders.flatMap(o => (o.items || []).map(i => ({ i, cid: o.client_id })));
 
-    html += `<div class="card"><div class="row sp"><b>${esc(clientName(o.client_id))}</b><span class="badge ${stage === 'done' ? 'g' : ''}">${qty} шт</span></div>`;
-
-    its.forEach(i => {
-      html += `
-        <div class="item">
-          ${i.photo_url ? `<img src="${esc(i.photo_url)}">` : ''}
-          <div style="flex:1;min-width:0">
-            <div class="t">${esc(i.title)} ×${i.qty}</div>
-            <div class="m">Размер: ${esc(i.size)} · Цвет: ${esc(i.color)}</div>
-            <div class="m">Закупка ${fmt(i.cost_cny)} ${Y} · Клиенту ${fmt(i.price_uzs)} сум</div>
-            <div class="item-actions">
-              <button class="${stage === 'done' ? 'ghost' : 'btn-go'}" onclick="toggleOrdered(${i.id})">
-                ${stage === 'done' ? '← Вернуть в заказы' : 'Заказано ✓'}
-              </button>
-              <button class="ghost" onclick="editItem(${i.id})">Изменить</button>
-              <button class="ghost" onclick="delItem(${i.id})">Удалить</button>
-            </div>
-          </div>
-        </div>`;
-    });
-
-    html += '</div>';
-  });
-
-  return html || '<div class="empty">Здесь пока пусто</div>';
+function groupByClient(pred) {
+  const map = new Map();
+  orders.forEach(o => (o.items || []).forEach(i => {
+    if (!pred(i)) return;
+    if (!map.has(o.client_id)) map.set(o.client_id, []);
+    map.get(o.client_id).push(i);
+  }));
+  return [...map.entries()].map(([cid, its]) => ({ cid, its }));
 }
 
-async function toggleOrdered(id) {
+function listHtml(stage) {
+  const info = STAGES.find(x => x.k === stage);
+  const groups = groupByClient(i => stageOf(i) === stage && (payFilter === 'all' || (payFilter === 'paid') === !!i.paid));
+  if (!groups.length) return '<div class="empty">Здесь пока пусто</div>';
+  return groups.map(g => groupHtml(g, info)).join('');
+}
+
+function groupHtml(g, info) {
+  const open = openGroups.has(g.cid);
+  const qty = g.its.reduce((x, i) => x + (Number(i.qty) || 0), 0);
+  const unpaidItems = g.its.filter(i => !i.paid);
+  const debt = unpaidItems.reduce((x, i) => x + itemSum(i), 0);
+  const state = unpaidItems.length
+    ? `<span class="bad-t">не оплачено: ${unpaidItems.length}${debt ? ' · ' + fmt(debt) + ' сум' : ''}</span>`
+    : '<span class="ok-t">всё оплачено</span>';
+
+  return `<div class="card grp">
+    <div class="grp-head" onclick="toggleGroup(${g.cid})">
+      <div style="flex:1;min-width:0">
+        <div class="grp-name">${esc(clientName(g.cid))}</div>
+        <div class="m">${qty} шт · ${state}</div>
+      </div>
+      <span class="chev ${open ? 'open' : ''}">▾</span>
+    </div>
+    ${open ? groupBody(g, info) : ''}
+  </div>`;
+}
+
+function groupBody(g, info) {
+  const allPaid = g.its.every(i => i.paid);
+  const rows = g.its.map(i => editingItem === i.id ? editRowHtml(i) : itemRowHtml(i, info)).join('');
+  return `<div class="grp-body">
+    <div class="item-actions" style="margin:0 0 8px">
+      <button class="ghost" onclick="setGroupPaid(${g.cid}, '${info.k}', ${!allPaid})">${allPaid ? 'Снять оплату у всех' : '💰 Все оплачены'}</button>
+      <button class="ghost" onclick="addFor(${g.cid})">+ товар</button>
+      <button class="ghost" onclick="toggleClientPanel(${g.cid})">⚙ клиент</button>
+    </div>
+    ${panelClient === g.cid ? clientPanelHtml(g.cid) : ''}
+    ${rows}
+  </div>`;
+}
+
+function itemRowHtml(i, info) {
+  return `<div class="irow">
+    ${i.photo_url ? `<img src="${esc(i.photo_url)}">` : '<div class="noimg">🛍</div>'}
+    <div style="flex:1;min-width:0">
+      <div class="t">${esc(i.title)} ×${i.qty}</div>
+      <div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${fmt(i.cost_cny)} ${Y}</div>
+      <div class="item-actions">
+        <button class="pay-btn ${i.paid ? 'on' : ''}" onclick="togglePaid(${i.id})">${i.paid ? '✓ оплачено' : 'не оплачено'}</button>
+        ${info.next ? `<button class="btn-go" onclick="moveItem(${i.id}, '${info.next}')">${info.btn}</button>` : ''}
+        <button class="ghost" onclick="startEdit(${i.id})">✎</button>
+        ${i.pdd_link ? `<button class="ghost" onclick="openPdd(${i.id})">🔗</button>` : ''}
+      </div>
+    </div>
+  </div>`;
+}
+
+function editRowHtml(i) {
+  const st = STAGES.find(x => x.k === stageOf(i));
+  return `<div class="edit-box">
+    <label>Название</label><input id="ei-title" value="${esc(i.title)}">
+    <div class="g2">
+      <div><label>Размер</label><input id="ei-size" value="${esc(i.size)}"></div>
+      <div><label>Цвет</label><input id="ei-color" value="${esc(i.color)}"></div>
+    </div>
+    <div class="g2">
+      <div><label>Кол-во</label><input id="ei-qty" type="number" min="1" value="${i.qty}"></div>
+      <div><label>Закупка, ${Y} за шт</label><input id="ei-cost" type="number" inputmode="decimal" value="${i.cost_cny}"></div>
+    </div>
+    <label>Клиенту, сум за шт</label><input id="ei-price" inputmode="numeric" value="${fmtDigits(i.price_uzs)}">
+    <label>Ссылка Pinduoduo (по желанию)</label><input id="ei-link" type="url" placeholder="https://..." value="${esc(i.pdd_link || '')}">
+    <label>Фото (выбери, если нужно заменить)</label>
+    <div class="row">${i.photo_url ? `<img class="thumb" src="${esc(i.photo_url)}">` : ''}<input id="ei-photo" type="file" accept="image/*" style="margin:0"></div>
+    <div class="item-actions" style="margin-top:12px">
+      <button class="btn-go" onclick="saveItemEdit(${i.id})">Сохранить</button>
+      <button class="ghost" onclick="cancelEdit()">Отмена</button>
+      ${st && st.prev ? `<button class="ghost" onclick="moveItem(${i.id}, '${st.prev}')">← на шаг назад</button>` : ''}
+      <button class="ghost" onclick="delItem(${i.id})">Удалить</button>
+    </div>
+  </div>`;
+}
+
+function clientPanelHtml(cid) {
+  const c = clients.find(x => x.id === cid) || {};
+  const others = clients.filter(x => x.id !== cid).map(x => `<option value="${x.id}">${esc(clientName(x.id))}</option>`).join('');
+  return `<div class="edit-box">
+    <label>Имя клиента (должно быть уникальным)</label>
+    <div class="row"><input id="cp-name" value="${esc(c.own_name || '')}" placeholder="Например: Эля" style="margin:0"><button class="btn-go" onclick="renameClient(${cid})">Сохранить</button></div>
+    <label style="margin-top:14px">Объединить с другим клиентом</label>
+    <div class="row"><select id="cp-merge" style="margin:0"><option value="">— куда перенести —</option>${others}</select><button class="ghost" onclick="mergeClient(${cid})">Объединить</button></div>
+    <div class="m">Все заказы этого клиента перейдут выбранному. Заказы не пропадают.</div>
+  </div>`;
+}
+
+function toggleGroup(cid) {
+  if (openGroups.has(cid)) { openGroups.delete(cid); if (panelClient === cid) panelClient = null; }
+  else openGroups.add(cid);
+  render();
+}
+
+function toggleClientPanel(cid) { panelClient = panelClient === cid ? null : cid; render(); }
+
+function addFor(cid) {
+  preClient = cid;
+  tab = 'add';
+  render();
+}
+
+function openPdd(id) {
+  const hit = allItems().find(x => x.i.id === id);
+  const url = hit && hit.i.pdd_link;
+  if (!url) return;
+  try { tg.openLink(url); } catch (_) { window.open(url, '_blank'); }
+}
+
+async function togglePaid(id) {
+  const hit = allItems().find(x => x.i.id === id);
+  if (!hit) return;
+  const val = !hit.i.paid;
+  hit.i.paid = val;
+  render();
+  try { await callFn('setPaid', { ids: [id], paid: val }); }
+  catch (e) { hit.i.paid = !val; render(); alertMsg('Не получилось: ' + e.message); }
+}
+
+async function setGroupPaid(cid, stage, val) {
+  const its = [];
+  orders.forEach(o => { if (o.client_id === cid) (o.items || []).forEach(i => { if (stageOf(i) === stage) its.push(i); }); });
+  if (!its.length) return;
+  const before = its.map(i => !!i.paid);
+  its.forEach(i => { i.paid = val; });
+  render();
+  try { await callFn('setPaid', { ids: its.map(i => i.id), paid: val }); }
+  catch (e) { its.forEach((i, k) => { i.paid = before[k]; }); render(); alertMsg('Не получилось: ' + e.message); }
+}
+
+async function renameClient(cid) {
+  const name = $('#cp-name').value.trim();
+  if (!name) { alertMsg('Впиши имя'); return; }
+  try {
+    await callFn('renameClient', { id: cid, ownName: name });
+    panelClient = null;
+    await loadData();
+  } catch (e) { alertMsg(e.message); }
+}
+
+async function mergeClient(cid) {
+  const target = +$('#cp-merge').value;
+  if (!target) { alertMsg('Выбери, к какому клиенту перенести'); return; }
+  const ok = await askConfirm(`Перенести все заказы «${clientName(cid)}» к «${clientName(target)}»?\nКлиент «${clientName(cid)}» исчезнет из списка, заказы останутся.`);
+  if (!ok) return;
+  try {
+    await callFn('mergeClients', { sourceId: cid, targetId: target });
+    openGroups.delete(cid);
+    openGroups.add(target);
+    panelClient = null;
+    await loadData();
+  } catch (e) { alertMsg(e.message); }
+}
+
+async function moveItem(id, stage) {
   let it = null;
   orders.forEach(o => (o.items || []).forEach(i => { if (i.id === id) it = i; }));
   if (!it) return;
 
-  const newVal = !it.ordered;
-  it.ordered = newVal;
+  const before = { stage: it.stage, ordered: it.ordered };
+  it.stage = stage;
+  it.ordered = stage !== 'todo';
   render(); // сразу показываем результат, не ждём сервер
 
   try {
-    await callFn('toggleItem', { id, ordered: newVal });
+    await callFn('setStage', { id, stage });
   } catch (e) {
-    it.ordered = !newVal;
+    it.stage = before.stage;
+    it.ordered = before.ordered;
     render();
     alertMsg('Не получилось: ' + e.message);
   }
@@ -430,32 +587,67 @@ async function toggleOrdered(id) {
 
 async function delItem(id) {
   if (!(await askConfirm('Удалить позицию?'))) return;
-  try { await callFn('deleteItem', { id }); await loadData(); } catch (e) { alertMsg(e.message); }
+  try { await callFn('deleteItem', { id }); editingItem = null; await loadData(); } catch (e) { alertMsg(e.message); }
 }
 
-async function editItem(id) {
-  let it = null;
-  orders.forEach(o => (o.items || []).forEach(i => { if (i.id === id) it = i; }));
-  if (!it) return;
+function startEdit(id) {
+  const hit = allItems().find(x => x.i.id === id);
+  if (hit) openGroups.add(hit.cid);
+  editingItem = id;
+  render();
+}
 
-  const size = prompt('Размер', it.size || ''); if (size === null) return;
-  const color = prompt('Цвет', it.color || ''); if (color === null) return;
-  const qty = prompt('Количество', it.qty); if (qty === null) return;
-  const cost = prompt('Закупка, ¥ за шт', it.cost_cny); if (cost === null) return;
-  const price = prompt('Клиенту, сум за шт', it.price_uzs); if (price === null) return;
+function cancelEdit() { editingItem = null; render(); }
+
+async function saveItemEdit(id) {
+  const title = $('#ei-title').value.trim();
+  if (!title) { alertMsg('Впиши название'); return; }
+
+  const patch = {
+    id, title,
+    size: $('#ei-size').value.trim(),
+    color: $('#ei-color').value.trim(),
+    qty: +$('#ei-qty').value || 1,
+    cost_cny: +$('#ei-cost').value || 0,
+    price_uzs: +digits($('#ei-price').value) || 0,
+    pdd_link: $('#ei-link').value.trim()
+  };
 
   try {
-    await callFn('editItem', { id, size, color, qty: +qty, cost_cny: +cost, price_uzs: +price });
+    const file = $('#ei-photo').files[0];
+    if (file) {
+      const up = await uploadFile(file, 'item');
+      patch.photo_url = up.url;
+    }
+    await callFn('editItem', patch);
+    editingItem = null;
     await loadData();
-  } catch (e) { alertMsg(e.message); }
+  } catch (e) { alertMsg('Ошибка: ' + e.message); }
 }
 
 /* ---------- СТАТИСТИКА ---------- */
+function archiveHtml() {
+  const groups = groupByClient(i => stageOf(i) === 'delivered');
+  if (!groups.length) return '<div class="m">Пока ничего не выдано</div>';
+  return groups.map(g => {
+    const qty = g.its.reduce((x, i) => x + (Number(i.qty) || 0), 0);
+    const unpaid = g.its.filter(i => !i.paid).length;
+    const rows = g.its.map(i => `
+      <div class="arch-row">
+        <div style="flex:1;min-width:0"><b>${esc(i.title)} ×${i.qty}</b><div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${i.paid ? '<span class="ok-t">оплачено</span>' : '<span class="bad-t">не оплачено</span>'}</div></div>
+        <button class="ghost" onclick="moveItem(${i.id}, 'arrived')">вернуть</button>
+      </div>`).join('');
+    return `<details class="card fold"><summary>${esc(clientName(g.cid))}<span class="badge" style="margin-left:8px">${qty} шт</span>${unpaid ? `<span class="badge bad-b">не оплачено: ${unpaid}</span>` : ''}</summary><div class="fold-body">${rows}</div></details>`;
+  }).join('');
+}
+
 function statHtml() {
-  let costCny = 0, revUzs = 0, n = 0;
-  orders.forEach(o => (o.items || []).filter(i => i.ordered).forEach(i => {
+  let costCny = 0, revUzs = 0, n = 0, debt = 0, debtN = 0;
+  orders.forEach(o => (o.items || []).forEach(i => {
+    if (!i.paid) { debt += itemSum(i); debtN++; }
+    if (stageOf(i) === 'todo') return;
     costCny += Number(i.cost_cny || 0) * Number(i.qty || 0);
-    revUzs += Number(i.price_uzs || 0) * Number(i.qty || 0);
+    revUzs += itemSum(i);
     n += Number(i.qty || 0);
   }));
   const profit = revUzs - costCny * rate;
@@ -465,6 +657,11 @@ function statHtml() {
       <label>Прибыль по заказанным</label>
       <div class="big ${profit >= 0 ? 'pos' : 'neg'}">${fmt(profit)} сум</div>
       <div class="conv">≈ ${rate ? fmt(profit / rate) : '—'} ${Y}</div>
+    </div>
+    <div class="card">
+      <label>Клиенты должны (не оплачено)</label>
+      <div class="big ${debt ? 'neg' : 'pos'}">${fmt(debt)} сум</div>
+      <div class="conv">позиций без оплаты: ${debtN}</div>
     </div>
     <div class="g2">
       <div class="card"><label>Выручка</label><div><b>${fmt(revUzs)}</b> сум</div></div>
@@ -477,7 +674,9 @@ function statHtml() {
       <div class="conv" id="cr">= 0 сум</div>
       <input id="cu" inputmode="numeric" placeholder="Сумма в сумах">
       <div class="conv" id="cr2">= 0 ${Y}</div>
-    </div>`;
+    </div>
+    <div class="sec" style="margin:22px 0 12px"><div class="sec-ic">📦</div><div><div class="sec-t">Архив: выдано клиентам</div><div class="sec-s">Здесь лежит всё, что уже отдали</div></div></div>
+    ${archiveHtml()}`;
 }
 
 function bindStatCalc() {
@@ -499,7 +698,8 @@ function formHtml() {
         <label>Ник в Телеграме</label>
         <input id="un" placeholder="@username">
         <label>Своё имя для клиента</label>
-        <input id="on" placeholder="Например, Азиза джинсы">
+        <input id="on" placeholder="Например, Азиза">
+        <div class="dup-hint hide" id="dupHint"></div>
       </div>
     </div>
 
@@ -533,6 +733,9 @@ function formHtml() {
         <div><label>Клиенту, сум за шт</label><input id="pu" inputmode="numeric" placeholder="160 000"></div>
       </div>
 
+      <label>Ссылка Pinduoduo (по желанию)</label>
+      <input id="pl" type="url" placeholder="https://...">
+
       <div class="conv" id="hn">Закупка ≈ 0 сум</div>
       <button class="ghost" style="margin-top:12px;width:100%" id="more">+ Добавить в список (ещё размер/цвет)</button>
     </div>
@@ -546,6 +749,7 @@ function bindForm() {
   $('#ph').onchange = () => renderFilePreviews($('#ph'), 'phPreview', 'phLabel', 'Нажми, чтобы загрузить картинку');
   $('#cy').oninput = () => { $('#hn').textContent = 'Закупка ≈ ' + fmt((+$('#cy').value || 0) * rate) + ' сум за шт'; };
   bindMoney($('#pu'));
+  ['un', 'on'].forEach(id => $('#' + id).addEventListener('input', checkDup));
   $('#more').onclick = pushDraft;
   $('#save').onclick = saveOrder;
   drawDraft();
@@ -566,16 +770,39 @@ async function pushDraft() {
       color: $('#co').value.trim(),
       qty: +$('#qt').value || 1,
       cost_cny: +$('#cy').value || 0,
-      price_uzs: +digits($('#pu').value) || 0
+      price_uzs: +digits($('#pu').value) || 0,
+      pdd_link: $('#pl').value.trim()
     });
 
     $('#sz').value = '';
     $('#co').value = '';
     $('#qt').value = 1;
     $('#ph').value = '';
+    $('#pl').value = '';
     renderFilePreviews($('#ph'), 'phPreview', 'phLabel', 'Нажми, чтобы загрузить картинку');
     drawDraft();
   } catch (e) { alertMsg('Ошибка загрузки фото: ' + e.message); }
+}
+
+// такой клиент уже есть? (имя и ник сравниваются без учёта регистра)
+function findDup() {
+  const un = norm($('#un').value), on = norm($('#on').value);
+  return clients.find(c => (on && norm(c.own_name) === on) || (un && norm(c.username) === un)) || null;
+}
+
+function checkDup() {
+  const box = $('#dupHint');
+  const c = findDup();
+  box.classList.toggle('hide', !c);
+  if (!c) return;
+  box.innerHTML = `⚠️ Такой клиент уже есть: <b>${esc(clientName(c.id))}</b>. <button type="button" class="ghost" id="dupPick">Выбрать его</button>`;
+  $('#dupPick').onclick = () => {
+    $('#cl').value = String(c.id);
+    $('#newc').classList.add('hide');
+    $('#un').value = '';
+    $('#on').value = '';
+    box.classList.add('hide');
+  };
 }
 
 function drawDraft() {
@@ -602,6 +829,8 @@ async function saveOrder() {
       const un = $('#un').value.replace('@', '').trim();
       const on = $('#on').value.trim();
       if (!un && !on) { alertMsg('Укажи ник или имя клиента'); return; }
+      const dup = findDup();
+      if (dup) { alertMsg('Клиент «' + clientName(dup.id) + '» уже есть. Выбери его в списке'); return; }
       nc = { username: un, ownName: on };
     }
 
@@ -824,7 +1053,7 @@ function syncSizeChips() {
   document.querySelectorAll('.size-chip').forEach(c => c.classList.toggle('on', pubSizes.has(c.dataset.size)));
 }
 
-// черновик (текст, цена, размеры) переживает закрытие приложения
+/* черновик (текст, цена, размеры) переживает закрытие приложения */
 function savePubDraft() {
   if (editArticle) return;
   try {
