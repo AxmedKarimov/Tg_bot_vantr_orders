@@ -1,7 +1,7 @@
-/* VΛNTR Orders · app.js · версия 3.1 */
+/* VΛNTR Orders · app.js · версия 3.2 */
 
 /* ---------- ИНИЦИАЛИЗАЦИЯ ---------- */
-const APP_VERSION = '3.1';
+const APP_VERSION = '3.2';
 const SUPABASE_URL = 'https://oabfhrabmszvtciassfs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_s7wXxo6hK27X_4u5WQf5HA_UG_4V_l5';
 const ADMIN_IDS = [7279916060];
@@ -21,6 +21,25 @@ const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛО
 
 const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
 const Y = '<span class="cny">¥</span>'; // красный значок юаня
+
+// ссылка на iPost вида https://t.me/... (когда будет, впишем сюда одну строку)
+const IPOST_URL = '';
+
+// размеры и категории
+const NO_SIZE = 'без размера';
+const NO_SIZE_TEXT = 'без размера 🚫';   // так это выглядит в посте
+const SMALL_FIT_TEXT = 'маломерка 👶';   // добавляется в пост, только если включена маломерка
+const rangeArr = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => String(a + i));
+const SIZE_SETS = { clothes: SIZES, shoes: rangeArr(35, 46), ring: rangeArr(15, 22), none: [] };
+const SIZE_TYPE_NAMES = { clothes: 'Одежда: S – 4XL', shoes: 'Обувь: 35 – 46', ring: 'Кольца: 15 – 22', none: 'Без размеров' };
+const CATEGORIES = [
+  { g: '👕 Одежда', t: 'clothes', items: ['футболка', 'майка', 'топ', 'рубашка', 'худи', 'свитшот', 'кофта', 'свитер', 'куртка', 'кожанка', 'ветровка', 'пуховик', 'пальто', 'жилет', 'джинсы', 'брюки', 'штаны', 'спортивка', 'шорты', 'юбка', 'платье', 'комбинезон', 'костюм', 'купальник', 'пижама', 'пеньюар', 'бельё', 'носки', 'колготки'] },
+  { g: '🧢 Головные уборы и шарфы', t: 'clothes', items: ['шапка', 'кепка', 'панама', 'шарф', 'перчатки'] },
+  { g: '👟 Обувь', t: 'shoes', items: ['кроссовки', 'кеды', 'ботинки', 'сапоги', 'туфли', 'тапочки', 'сланцы'] },
+  { g: '💍 Кольца', t: 'ring', items: ['кольцо'] },
+  { g: '✨ Украшения', t: 'none', items: ['серьги', 'цепочка', 'браслет', 'подвеска', 'часы'] },
+  { g: '👜 Аксессуары', t: 'none', items: ['сумка', 'рюкзак', 'кошелёк', 'ремень', 'очки', 'брелок', 'чехол', 'косметичка'] }
+];
 
 // статусы позиции заказа
 const STAGES = [
@@ -60,6 +79,10 @@ const openGroups = new Set();   // раскрытые клиенты в зака
 let editingItem = null;         // позиция, которая сейчас правится
 let panelClient = null;         // клиент с открытой панелью «имя / объединить»
 let preClient = null;           // клиент, выбранный кнопкой «+ товар»
+let cargoFilter = 'all';        // фильтр карго (во вкладке «Приехало»)
+let archiveView = false;        // открыт ли экран архива
+let extraSizes = [];            // свои размеры текущей карточки
+let smallFit = false;           // включена ли «маломерка»
 const panes = {};           // готовые вкладки: поля остаются заполненными при переключении
 
 const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
@@ -67,6 +90,67 @@ if (!me || !ADMIN_IDS.includes(me.id)) {
   document.body.innerHTML = '<div class="empty">Нет доступа</div>';
   throw new Error('denied');
 }
+
+/* ---------- СТИЛИ версии 3.2 (подгружаются вместе с app.js) ---------- */
+const V_CSS = `
+.grp{padding:0;overflow:hidden;border-left:4px solid var(--line)}
+.grp.has-debt{border-left-color:var(--bad)}
+.grp.all-paid{border-left-color:var(--ok)}
+.grp-head{display:flex;align-items:center;gap:12px;padding:16px 18px;cursor:pointer}
+.grp-name{font-size:16px;font-weight:800}
+.grp-body{padding:14px 18px 16px;border-top:1px solid var(--line)}
+.chev{color:var(--mute);font-size:18px;transition:transform .2s}
+.chev.open{transform:rotate(180deg)}
+.bad-t{color:var(--bad);font-weight:700}
+.ok-t{color:var(--ok);font-weight:700}
+.bad-b{background:rgba(255,133,133,.14);color:var(--bad);margin-left:6px}
+.irow{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.irow:first-of-type{border-top:0}
+.irow img,.noimg,.thumb{width:48px;height:48px;max-width:48px;border-radius:12px;object-fit:cover;flex-shrink:0;background:var(--s2)}
+.noimg{display:flex;align-items:center;justify-content:center;font-size:20px}
+.item-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.edit-box{margin:10px 0;padding:14px;border-radius:16px;background:var(--input);border:1px solid var(--vio)}
+.edit-box input,.edit-box select{background:var(--card1)}
+.dup-hint{margin:-2px 0 12px;padding:10px 12px;border-radius:12px;background:rgba(255,133,133,.12);color:var(--bad);font-size:13px;line-height:1.5}
+.dup-hint .ghost{margin-left:6px}
+.arch-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.arch-row:first-child{border-top:0}
+.btn-go{padding:9px 14px;border:0;border-radius:12px;background:var(--accent);color:var(--accent-t);font-size:13px;font-weight:800;cursor:pointer}
+.tabrow{display:flex;gap:8px;align-items:stretch;margin:4px 0 14px}
+.tabrow .subtabs{margin:0}
+.filter-btn{position:relative;width:52px;border-radius:15px;border:1px solid var(--line);background:var(--s1);color:var(--text);font-size:20px;cursor:pointer;flex-shrink:0}
+.filter-btn.on{border-color:var(--vio);background:var(--vio-bg)}
+.filter-btn i{position:absolute;top:8px;right:9px;width:8px;height:8px;border-radius:50%;background:var(--vio)}
+.sw{position:relative;width:46px;height:26px;border-radius:13px;border:0;background:var(--line);cursor:pointer;flex-shrink:0;padding:0;transition:background .2s}
+.sw span{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.sw.on{background:var(--ok)}
+.sw.on span{transform:translateX(20px)}
+.swrow{display:flex;align-items:center;gap:10px;margin-top:8px}
+.swrow.big{margin:4px 0 14px}
+.sw-t{font-size:13px;font-weight:700}
+.picker{width:100%;text-align:left;padding:13px;margin:5px 0 10px;border-radius:14px;border:1px solid var(--line);background:var(--input);color:var(--text);font-size:15px;font-family:inherit;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.picker::after{content:'▾';color:var(--mute)}
+.picker.empty-v{color:var(--mute)}
+.sheet{position:fixed;inset:0;z-index:50}
+.sheet-bg{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.sheet-panel{position:absolute;left:0;right:0;bottom:0;max-height:70vh;display:flex;flex-direction:column;background:var(--card1);border-radius:24px 24px 0 0;border:1px solid var(--line);border-bottom:0;padding:8px 16px calc(16px + env(safe-area-inset-bottom));animation:sheetUp .22s ease-out;box-shadow:0 -12px 40px rgba(0,0,0,.4)}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.sheet-grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:4px auto 10px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.sheet-title{font-size:16px;font-weight:800}
+.sheet-search{margin:0 0 10px}
+.sheet-list{overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;min-height:0}
+.sheet-sec{font-size:12px;font-weight:800;color:var(--vio);margin:14px 4px 6px}
+.sheet-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:13px 12px;margin:0;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);font-size:15px;font-family:inherit;cursor:pointer}
+.sheet-item.on{color:var(--ink);font-weight:800}
+.sheet-item small{color:var(--mute);margin-left:auto;font-size:12px}
+.sheet-new{color:var(--vio);font-weight:800}
+.sheet-del{padding:4px 10px;color:var(--bad)}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;border-radius:16px;background:var(--text);color:var(--bg);font-size:14px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.4);transform:translateY(20px);opacity:0;pointer-events:none;transition:.25s}
+.toast.show{transform:none;opacity:1;pointer-events:auto}
+.toast button{border:0;background:transparent;color:var(--vio);font-weight:900;font-size:14px;cursor:pointer}
+`;
+document.head.insertAdjacentHTML('beforeend', '<style id="v-css">' + V_CSS + '</style>');
 
 /* ---------- УТИЛИТЫ ---------- */
 const fmt = n => Math.round(n || 0).toLocaleString('ru-RU');
@@ -102,6 +186,136 @@ function withTimeout(promise, ms, label) {
     promise.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
   });
 }
+
+/* ---------- НИЖНЯЯ ШТОРКА (вместо экрана выбора на весь экран) ---------- */
+function closeSheet() { const el = $('#sheet'); if (el) el.remove(); }
+
+// sections: [{ title, items: [{ value, label, sub, on, del }] }]
+function openSheet({ title, sections, search, onPick, onCustom, onDel }) {
+  closeSheet();
+  const wrap = document.createElement('div');
+  wrap.id = 'sheet';
+  wrap.className = 'sheet';
+  wrap.innerHTML = `
+    <div class="sheet-bg" onclick="closeSheet()"></div>
+    <div class="sheet-panel">
+      <div class="sheet-grab"></div>
+      <div class="sheet-head"><div class="sheet-title">${esc(title)}</div><button type="button" class="ghost" onclick="closeSheet()">✕</button></div>
+      ${search ? `<input id="sheetSearch" class="sheet-search" placeholder="${esc(search)}" autocomplete="off">` : ''}
+      <div class="sheet-list" id="sheetList"></div>
+    </div>`;
+  document.body.appendChild(wrap);
+
+  const draw = () => {
+    const raw = (($('#sheetSearch') || {}).value || '').trim();
+    const q = norm(raw);
+    let html = '';
+    sections.forEach(sec => {
+      const its = sec.items.filter(it => !q || norm(it.label).includes(q));
+      if (!its.length) return;
+      if (sec.title) html += `<div class="sheet-sec">${esc(sec.title)}</div>`;
+      its.forEach(it => {
+        html += `<button type="button" class="sheet-item ${it.on ? 'on' : ''}" data-v="${esc(it.value)}">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}${it.del ? '<span class="sheet-del" data-del="1">✕</span>' : ''}</button>`;
+      });
+    });
+    const exact = sections.some(sec => sec.items.some(it => norm(it.label) === q));
+    if (onCustom && raw && !exact) html += `<button type="button" class="sheet-item sheet-new" data-custom="1">➕ Использовать «${esc(raw)}»</button>`;
+    if (!html) html = '<div class="m" style="padding:14px">Ничего не найдено</div>';
+
+    const list = $('#sheetList');
+    list.innerHTML = html;
+    list.querySelectorAll('[data-v]').forEach(b => b.onclick = e => {
+      if (e.target.dataset.del) {
+        e.stopPropagation();
+        if (onDel) onDel(b.dataset.v);
+        sections.forEach(sec => { sec.items = sec.items.filter(it => it.value !== b.dataset.v); });
+        draw();
+        return;
+      }
+      closeSheet();
+      onPick(b.dataset.v);
+    });
+    const c = list.querySelector('[data-custom]');
+    if (c) c.onclick = () => { closeSheet(); onCustom(raw); };
+  };
+
+  draw();
+  const si = $('#sheetSearch');
+  if (si) si.addEventListener('input', draw);
+}
+
+let toastTimer = null;
+function toast(text, undoFn) {
+  let el = $('#toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; document.body.appendChild(el); }
+  el.innerHTML = `<span>${esc(text)}</span>${undoFn ? '<button type="button" id="toastUndo">Отменить</button>' : ''}`;
+  el.classList.add('show');
+  if (undoFn) $('#toastUndo').onclick = () => { el.classList.remove('show'); undoFn(); };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 6000);
+}
+
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (_) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (_) { return false; }
+}
+
+const switchHtml = (on, handler) =>
+  `<button type="button" class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on ? 'true' : 'false'}" onclick="${handler}"><span></span></button>`;
+
+/* ---------- КАТЕГОРИИ И РАЗМЕРЫ ---------- */
+function getCustomCats() { try { return JSON.parse(localStorage.getItem('custom_cats') || '[]'); } catch (_) { return []; } }
+function saveCustomCats(list) { try { localStorage.setItem('custom_cats', JSON.stringify(list)); } catch (_) {} }
+const catKey = x => String(x || '').trim().toLowerCase().replace(/_/g, ' ');
+
+function catType(name) {
+  const n = catKey(name);
+  for (const g of CATEGORIES) if (g.items.includes(n)) return g.t;
+  const c = getCustomCats().find(x => catKey(x.name) === n);
+  return c ? c.t : 'none';
+}
+
+function categorySections(current) {
+  const secs = CATEGORIES.map(g => ({
+    title: g.g,
+    items: g.items.map(n => ({ value: n, label: n, on: catKey(current) === n }))
+  }));
+  const mine = getCustomCats();
+  if (mine.length) secs.push({ title: '⭐ Мои категории', items: mine.map(c => ({ value: c.name, label: c.name, sub: SIZE_TYPE_NAMES[c.t], del: true, on: catKey(current) === catKey(c.name) })) });
+  return secs;
+}
+
+// выбор категории: список, поиск, своя категория (запоминается)
+function openCategorySheet(current, onChosen) {
+  openSheet({
+    title: 'Категория',
+    search: 'Найти или написать свою',
+    sections: categorySections(current),
+    onPick: v => onChosen(v),
+    onDel: v => saveCustomCats(getCustomCats().filter(c => c.name !== v)),
+    onCustom: text => {
+      openSheet({
+        title: `Размеры для «${text}»`,
+        sections: [{ items: Object.keys(SIZE_TYPE_NAMES).map(k => ({ value: k, label: SIZE_TYPE_NAMES[k] })) }],
+        onPick: t => {
+          const list = getCustomCats().filter(c => catKey(c.name) !== catKey(text));
+          list.push({ name: text, t });
+          saveCustomCats(list);
+          onChosen(text);
+        }
+      });
+    }
+  });
+}
+
+function sizeBase(catName) { return SIZE_SETS[catType(catName)] || []; }
 
 function cleanCategoryValue(cat) { return String(cat || '').replace(/^#+/, '').trim(); }
 
@@ -315,12 +529,31 @@ function clientName(id) {
 }
 
 function refreshClientOptions() {
-  const sel = $('#cl');
-  if (!sel) return;
-  const cur = sel.value;
-  sel.innerHTML = '<option value="">— новый клиент —</option>' +
-    clients.map(c => `<option value="${c.id}">${esc(clientName(c.id))}</option>`).join('');
-  sel.value = cur;
+  const cur = $('#cl') ? $('#cl').value : '';
+  if ($('#clBtn')) setClient(cur ? +cur : null);
+}
+
+// выбранный клиент в форме заказа
+function setClient(id) {
+  if (!$('#cl')) return;
+  $('#cl').value = id ? String(id) : '';
+  const btn = $('#clBtn');
+  btn.textContent = id ? clientName(+id) : '➕ Новый клиент';
+  btn.classList.toggle('empty-v', !id);
+  $('#newc').classList.toggle('hide', !!id);
+}
+
+function openClientSheet() {
+  const cur = $('#cl').value;
+  openSheet({
+    title: 'Клиент',
+    search: 'Найти клиента',
+    sections: [
+      { items: [{ value: '', label: '➕ Новый клиент', on: !cur }] },
+      { title: 'Клиенты', items: clients.map(c => ({ value: String(c.id), label: clientName(c.id), on: String(c.id) === cur })) }
+    ],
+    onPick: v => setClient(v ? +v : null)
+  });
 }
 
 /* ---------- НАВИГАЦИЯ ---------- */
@@ -345,23 +578,24 @@ function render() {
 
   if (tab === 'orders') {
     title.textContent = 'Заказы';
-    const shown = STAGES.filter(x => x.k !== 'delivered'); // «Выдано» живёт в профиле
-    const counts = {};
-    STAGES.forEach(x => counts[x.k] = 0);
-    orders.forEach(o => (o.items || []).forEach(i => counts[stageOf(i)]++));
+    const shown = STAGES.filter(x => x.k !== 'delivered'); // «Выдано» живёт в профиле, в архиве
+    const stat = {};
+    STAGES.forEach(x => stat[x.k] = { n: 0, paid: 0 });
+    orders.forEach(o => (o.items || []).forEach(i => { const st = stat[stageOf(i)]; st.n++; if (i.paid) st.paid++; }));
     if (!shown.some(x => x.k === orderTab)) orderTab = 'todo';
+    const activeFilters = (payFilter !== 'all' ? 1 : 0) + (cargoFilter !== 'all' ? 1 : 0);
 
     view.innerHTML = `
-      <div class="subtabs">
-        ${shown.map(x => `<button class="subtab ${orderTab === x.k ? 'on' : ''}" data-order-tab="${x.k}">${x.t}<small>${counts[x.k]}</small></button>`).join('')}
-      </div>
-      <div class="seg" style="margin-top:0">
-        ${[['all', 'Все'], ['unpaid', 'Не оплачено'], ['paid', 'Оплачено']].map(p => `<button type="button" class="seg-b ${payFilter === p[0] ? 'on' : ''}" data-pay="${p[0]}">${p[1]}</button>`).join('')}
+      <div class="tabrow">
+        <div class="subtabs" style="flex:1">
+          ${shown.map(x => `<button class="subtab ${orderTab === x.k ? 'on' : ''}" data-order-tab="${x.k}">${x.t}<small>${stat[x.k].n} · <span class="ok-t">✓${stat[x.k].paid}</span> <span class="bad-t">✗${stat[x.k].n - stat[x.k].paid}</span></small></button>`).join('')}
+        </div>
+        <button type="button" class="filter-btn ${activeFilters ? 'on' : ''}" id="filterBtn" aria-label="Фильтр">⚙${activeFilters ? '<i></i>' : ''}</button>
       </div>
       ${listHtml(orderTab)}
     `;
     view.querySelectorAll('[data-order-tab]').forEach(b => b.onclick = () => { orderTab = b.dataset.orderTab; render(); });
-    view.querySelectorAll('[data-pay]').forEach(b => b.onclick = () => { payFilter = b.dataset.pay; render(); });
+    $('#filterBtn').onclick = openFilterSheet;
     bindMoney($('#ei-price'));
   }
 
@@ -370,8 +604,7 @@ function render() {
     mountPane('add', formHtml, bindForm);
     refreshClientOptions();
     if (preClient) {
-      $('#cl').value = String(preClient);
-      $('#newc').classList.add('hide');
+      setClient(preClient);
       preClient = null;
     }
   }
@@ -383,9 +616,9 @@ function render() {
   }
 
   if (tab === 'stat') {
-    title.textContent = 'Профиль';
-    view.innerHTML = statHtml();
-    bindStatCalc();
+    title.textContent = archiveView ? 'Архив' : 'Профиль';
+    view.innerHTML = archiveView ? archiveScreenHtml() : statHtml();
+    if (archiveView) bindArchive(); else bindStatCalc();
   }
 }
 
@@ -406,9 +639,26 @@ function groupByClient(pred) {
 
 function listHtml(stage) {
   const info = STAGES.find(x => x.k === stage);
-  const groups = groupByClient(i => stageOf(i) === stage && (payFilter === 'all' || (payFilter === 'paid') === !!i.paid));
+  const groups = groupByClient(i => stageOf(i) === stage
+    && (payFilter === 'all' || (payFilter === 'paid') === !!i.paid)
+    && (stage !== 'arrived' || cargoFilter === 'all' || (cargoFilter === 'paid') === !!i.cargo_paid));
   if (!groups.length) return '<div class="empty">Здесь пока пусто</div>';
   return groups.map(g => groupHtml(g, info)).join('');
+}
+
+function openFilterSheet() {
+  openSheet({
+    title: 'Фильтр',
+    sections: [
+      { title: 'Оплата товара', items: [['all', 'Все'], ['paid', 'Оплачено'], ['unpaid', 'Не оплачено']].map(p => ({ value: 'pay:' + p[0], label: p[1], on: payFilter === p[0] })) },
+      { title: 'Оплата карго (вкладка «Приехало»)', items: [['all', 'Все'], ['paid', 'Оплачено'], ['unpaid', 'Не оплачено']].map(p => ({ value: 'cargo:' + p[0], label: p[1], on: cargoFilter === p[0] })) }
+    ],
+    onPick: v => {
+      const [k, val] = v.split(':');
+      if (k === 'pay') payFilter = val; else cargoFilter = val;
+      render();
+    }
+  });
 }
 
 function groupHtml(g, info) {
@@ -419,12 +669,15 @@ function groupHtml(g, info) {
   const state = unpaidItems.length
     ? `<span class="bad-t">не оплачено: ${unpaidItems.length}${debt ? ' · ' + fmt(debt) + ' сум' : ''}</span>`
     : '<span class="ok-t">всё оплачено</span>';
+  const cargoLeft = info.k === 'arrived' ? g.its.filter(i => !i.cargo_paid).length : 0;
+  const cargoLine = info.k === 'arrived'
+    ? ` · <span class="${cargoLeft ? 'bad-t' : 'ok-t'}">🚚 ${cargoLeft ? 'карго: ' + cargoLeft : 'карго оплачено'}</span>` : '';
 
-  return `<div class="card grp">
+  return `<div class="card grp ${unpaidItems.length ? 'has-debt' : 'all-paid'}">
     <div class="grp-head" onclick="toggleGroup(${g.cid})">
       <div style="flex:1;min-width:0">
         <div class="grp-name">${esc(clientName(g.cid))}</div>
-        <div class="m">${qty} шт · ${state}</div>
+        <div class="m">${qty} шт · ${state}${cargoLine}</div>
       </div>
       <span class="chev ${open ? 'open' : ''}">▾</span>
     </div>
@@ -447,16 +700,21 @@ function groupBody(g, info) {
 }
 
 function itemRowHtml(i, info) {
+  const img = i.photo_url
+    ? `<img src="${esc(i.photo_url)}" alt="" width="48" height="48" style="width:48px;height:48px;max-width:48px;border-radius:12px;object-fit:cover;flex-shrink:0">`
+    : '<div class="noimg">🛍</div>';
   return `<div class="irow">
-    ${i.photo_url ? `<img src="${esc(i.photo_url)}">` : '<div class="noimg">🛍</div>'}
+    ${img}
     <div style="flex:1;min-width:0">
       <div class="t">${esc(i.title)} ×${i.qty}</div>
       <div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${fmt(i.cost_cny)} ${Y}</div>
+      <div class="swrow">${switchHtml(i.paid, `togglePaid(${i.id})`)}<span class="sw-t ${i.paid ? 'ok-t' : 'bad-t'}">${i.paid ? 'оплачено' : 'не оплачено'}</span></div>
+      ${info.k === 'arrived' ? `<div class="swrow">${switchHtml(i.cargo_paid, `toggleCargo(${i.id})`)}<span class="sw-t ${i.cargo_paid ? 'ok-t' : 'bad-t'}">🚚 карго ${i.cargo_paid ? 'оплачено' : 'не оплачено'}</span></div>` : ''}
       <div class="item-actions">
-        <button class="pay-btn ${i.paid ? 'on' : ''}" onclick="togglePaid(${i.id})">${i.paid ? '✓ оплачено' : 'не оплачено'}</button>
         ${info.next ? `<button class="btn-go" onclick="moveItem(${i.id}, '${info.next}')">${info.btn}</button>` : ''}
         <button class="ghost" onclick="startEdit(${i.id})">✎</button>
         ${i.pdd_link ? `<button class="ghost" onclick="openPdd(${i.id})">🔗</button>` : ''}
+        ${i.track ? `<button class="ghost" onclick="openTrack(${i.id})">📦 ${esc(String(i.track).slice(0, 14))}</button>` : ''}
       </div>
     </div>
   </div>`;
@@ -476,6 +734,7 @@ function editRowHtml(i) {
     </div>
     <label>Клиенту, сум за шт</label><input id="ei-price" inputmode="numeric" value="${fmtDigits(i.price_uzs)}">
     <label>Ссылка Pinduoduo (по желанию)</label><input id="ei-link" type="url" placeholder="https://..." value="${esc(i.pdd_link || '')}">
+    <label>Трек-номер карго (iPost)</label><input id="ei-track" value="${esc(i.track || '')}" placeholder="Например: YT1234567890">
     <label>Фото (выбери, если нужно заменить)</label>
     <div class="row">${i.photo_url ? `<img class="thumb" src="${esc(i.photo_url)}">` : ''}<input id="ei-photo" type="file" accept="image/*" style="margin:0"></div>
     <div class="item-actions" style="margin-top:12px">
@@ -489,12 +748,11 @@ function editRowHtml(i) {
 
 function clientPanelHtml(cid) {
   const c = clients.find(x => x.id === cid) || {};
-  const others = clients.filter(x => x.id !== cid).map(x => `<option value="${x.id}">${esc(clientName(x.id))}</option>`).join('');
   return `<div class="edit-box">
     <label>Имя клиента (должно быть уникальным)</label>
     <div class="row"><input id="cp-name" value="${esc(c.own_name || '')}" placeholder="Например: Эля" style="margin:0"><button class="btn-go" onclick="renameClient(${cid})">Сохранить</button></div>
     <label style="margin-top:14px">Объединить с другим клиентом</label>
-    <div class="row"><select id="cp-merge" style="margin:0"><option value="">— куда перенести —</option>${others}</select><button class="ghost" onclick="mergeClient(${cid})">Объединить</button></div>
+    <div class="row"><input type="hidden" id="cp-merge" value=""><button type="button" class="picker empty-v" id="cpBtn" style="margin:0" onclick="pickMergeTarget(${cid})">— куда перенести —</button><button class="ghost" onclick="mergeClient(${cid})">Объединить</button></div>
     <div class="m">Все заказы этого клиента перейдут выбранному. Заказы не пропадают.</div>
   </div>`;
 }
@@ -511,6 +769,44 @@ function addFor(cid) {
   preClient = cid;
   tab = 'add';
   render();
+}
+
+function pickMergeTarget(cid) {
+  openSheet({
+    title: 'Перенести заказы к…',
+    search: 'Найти клиента',
+    sections: [{ items: clients.filter(x => x.id !== cid).map(x => ({ value: String(x.id), label: clientName(x.id) })) }],
+    onPick: v => {
+      $('#cp-merge').value = v;
+      $('#cpBtn').textContent = clientName(+v);
+      $('#cpBtn').classList.remove('empty-v');
+    }
+  });
+}
+
+async function toggleCargo(id) {
+  const hit = allItems().find(x => x.i.id === id);
+  if (!hit) return;
+  const val = !hit.i.cargo_paid;
+  hit.i.cargo_paid = val;
+  render();
+  try { await callFn('setCargo', { ids: [id], paid: val }); }
+  catch (e) { hit.i.cargo_paid = !val; render(); alertMsg('Не получилось: ' + e.message); }
+}
+
+// трек: копируем номер и открываем iPost
+async function openTrack(id) {
+  const hit = allItems().find(x => x.i.id === id);
+  const track = hit && hit.i.track;
+  if (!track) return;
+  const ok = await copyText(track);
+  toast(ok ? 'Трек скопирован: вставь его в iPost' : 'Трек: ' + track);
+  if (IPOST_URL) {
+    try {
+      if (/^https:\/\/t\.me\//.test(IPOST_URL) && tg.openTelegramLink) tg.openTelegramLink(IPOST_URL);
+      else tg.openLink(IPOST_URL);
+    } catch (_) { window.open(IPOST_URL, '_blank'); }
+  }
 }
 
 function openPdd(id) {
@@ -565,11 +861,12 @@ async function mergeClient(cid) {
   } catch (e) { alertMsg(e.message); }
 }
 
-async function moveItem(id, stage) {
+async function moveItem(id, stage, silent) {
   let it = null;
   orders.forEach(o => (o.items || []).forEach(i => { if (i.id === id) it = i; }));
   if (!it) return;
 
+  const beforeKey = stageOf(it);
   const before = { stage: it.stage, ordered: it.ordered };
   it.stage = stage;
   it.ordered = stage !== 'todo';
@@ -577,6 +874,10 @@ async function moveItem(id, stage) {
 
   try {
     await callFn('setStage', { id, stage });
+    if (!silent) {
+      const name = (STAGES.find(x => x.k === stage) || {}).t || '';
+      toast(stage === 'delivered' ? 'Выдано, позиция ушла в архив' : 'Перенесено: ' + name, () => moveItem(id, beforeKey, true));
+    }
   } catch (e) {
     it.stage = before.stage;
     it.ordered = before.ordered;
@@ -610,7 +911,8 @@ async function saveItemEdit(id) {
     qty: +$('#ei-qty').value || 1,
     cost_cny: +$('#ei-cost').value || 0,
     price_uzs: +digits($('#ei-price').value) || 0,
-    pdd_link: $('#ei-link').value.trim()
+    pdd_link: $('#ei-link').value.trim(),
+    track: $('#ei-track').value.trim()
   };
 
   try {
@@ -632,14 +934,34 @@ function archiveHtml() {
   return groups.map(g => {
     const qty = g.its.reduce((x, i) => x + (Number(i.qty) || 0), 0);
     const unpaid = g.its.filter(i => !i.paid).length;
+    const name = clientName(g.cid);
     const rows = g.its.map(i => `
       <div class="arch-row">
         <div style="flex:1;min-width:0"><b>${esc(i.title)} ×${i.qty}</b><div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${i.paid ? '<span class="ok-t">оплачено</span>' : '<span class="bad-t">не оплачено</span>'}</div></div>
-        <button class="ghost" onclick="moveItem(${i.id}, 'arrived')">вернуть</button>
+        <button class="ghost" onclick="moveItem(${i.id}, 'arrived')">↩ вернуть</button>
       </div>`).join('');
-    return `<details class="card fold"><summary>${esc(clientName(g.cid))}<span class="badge" style="margin-left:8px">${qty} шт</span>${unpaid ? `<span class="badge bad-b">не оплачено: ${unpaid}</span>` : ''}</summary><div class="fold-body">${rows}</div></details>`;
+    return `<details class="card fold arch-grp" data-name="${esc(norm(name))}"><summary>${esc(name)}<span class="badge" style="margin-left:8px">${qty} шт</span>${unpaid ? `<span class="badge bad-b">не оплачено: ${unpaid}</span>` : ''}</summary><div class="fold-body">${rows}</div></details>`;
   }).join('');
 }
+
+function archiveScreenHtml() {
+  return `
+    <div class="row" style="margin-bottom:14px">
+      <button class="ghost" onclick="closeArchive()" style="height:46px">← Назад</button>
+      <input id="archSearch" placeholder="Найти клиента" style="margin:0" autocomplete="off">
+    </div>
+    <div id="archList">${archiveHtml()}</div>`;
+}
+
+function bindArchive() {
+  $('#archSearch').addEventListener('input', () => {
+    const q = norm($('#archSearch').value);
+    document.querySelectorAll('.arch-grp').forEach(d => d.classList.toggle('hide', !!q && !d.dataset.name.includes(q)));
+  });
+}
+
+function openArchive() { archiveView = true; render(); window.scrollTo({ top: 0 }); }
+function closeArchive() { archiveView = false; render(); }
 
 function statHtml() {
   let costCny = 0, revUzs = 0, n = 0, debt = 0, debtN = 0;
@@ -651,6 +973,10 @@ function statHtml() {
     n += Number(i.qty || 0);
   }));
   const profit = revUzs - costCny * rate;
+  const delivered = allItems().filter(x => stageOf(x.i) === 'delivered');
+  const archN = delivered.reduce((x, y) => x + (Number(y.i.qty) || 0), 0);
+  const archClients = new Set(delivered.map(x => x.cid)).size;
+  const cargoLeft = allItems().filter(x => stageOf(x.i) === 'arrived' && !x.i.cargo_paid).length;
 
   return `
     <div class="card">
@@ -661,7 +987,7 @@ function statHtml() {
     <div class="card">
       <label>Клиенты должны (не оплачено)</label>
       <div class="big ${debt ? 'neg' : 'pos'}">${fmt(debt)} сум</div>
-      <div class="conv">позиций без оплаты: ${debtN}</div>
+      <div class="conv">позиций без оплаты: ${debtN}<br>🚚 карго не оплачено (приехали): ${cargoLeft}</div>
     </div>
     <div class="g2">
       <div class="card"><label>Выручка</label><div><b>${fmt(revUzs)}</b> сум</div></div>
@@ -675,8 +1001,15 @@ function statHtml() {
       <input id="cu" inputmode="numeric" placeholder="Сумма в сумах">
       <div class="conv" id="cr2">= 0 ${Y}</div>
     </div>
-    <div class="sec" style="margin:22px 0 12px"><div class="sec-ic">📦</div><div><div class="sec-t">Архив: выдано клиентам</div><div class="sec-s">Здесь лежит всё, что уже отдали</div></div></div>
-    ${archiveHtml()}`;
+    <div class="card">
+      <div class="row sp">
+        <div style="display:flex;gap:12px;align-items:center">
+          <div class="sec-ic">📦</div>
+          <div><div class="sec-t">Архив</div><div class="sec-s">выдано: ${archN} шт · клиентов: ${archClients}</div></div>
+        </div>
+        <button class="btn-go" onclick="openArchive()">Открыть</button>
+      </div>
+    </div>`;
 }
 
 function bindStatCalc() {
@@ -693,7 +1026,8 @@ function formHtml() {
   return `
     <div class="card">
       <label>Клиент</label>
-      <select id="cl"><option value="">— новый клиент —</option></select>
+      <input type="hidden" id="cl" value="">
+      <button type="button" class="picker empty-v" id="clBtn">➕ Новый клиент</button>
       <div id="newc">
         <label>Ник в Телеграме</label>
         <input id="un" placeholder="@username">
@@ -718,10 +1052,15 @@ function formHtml() {
       <label>Название</label>
       <input id="ti" placeholder="Джинсы">
 
+      <label>Категория (по ней подберутся размеры)</label>
+      <input type="hidden" id="ocat" value="">
+      <button type="button" class="picker empty-v" id="ocatBtn">Выбрать категорию</button>
+
       <div class="g2">
         <div><label>Размер</label><input id="sz"></div>
         <div><label>Цвет</label><input id="co"></div>
       </div>
+      <div class="size-row" id="oSizeRow"></div>
 
       <div class="g2">
         <div><label>Кол-во</label><input id="qt" type="number" value="1" min="1"></div>
@@ -745,14 +1084,41 @@ function formHtml() {
 }
 
 function bindForm() {
-  $('#cl').onchange = () => $('#newc').classList.toggle('hide', !!$('#cl').value);
+  $('#clBtn').onclick = openClientSheet;
+  $('#ocatBtn').onclick = () => openCategorySheet($('#ocat').value, setOrderCategory);
   $('#ph').onchange = () => renderFilePreviews($('#ph'), 'phPreview', 'phLabel', 'Нажми, чтобы загрузить картинку');
   $('#cy').oninput = () => { $('#hn').textContent = 'Закупка ≈ ' + fmt((+$('#cy').value || 0) * rate) + ' сум за шт'; };
   bindMoney($('#pu'));
   ['un', 'on'].forEach(id => $('#' + id).addEventListener('input', checkDup));
+  $('#sz').addEventListener('input', renderOrderSizeChips);
   $('#more').onclick = pushDraft;
   $('#save').onclick = saveOrder;
+  renderOrderSizeChips();
   drawDraft();
+}
+
+function setOrderCategory(name) {
+  $('#ocat').value = name || '';
+  const b = $('#ocatBtn');
+  b.textContent = name || 'Выбрать категорию';
+  b.classList.toggle('empty-v', !name);
+  const cur = $('#sz').value.trim();
+  if (cur && !sizeBase(name).includes(cur) && cur !== NO_SIZE) $('#sz').value = '';
+  renderOrderSizeChips();
+}
+
+// размер в заказе один: выбираем кнопкой (можно и вписать руками)
+function renderOrderSizeChips() {
+  const row = $('#oSizeRow');
+  if (!row) return;
+  const cat = $('#ocat').value;
+  if (!cat) { row.innerHTML = ''; return; }
+  const cur = $('#sz').value.trim();
+  row.innerHTML = [...sizeBase(cat), NO_SIZE].map(v => `<button type="button" class="size-chip ${cur === v ? 'on' : ''}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+  row.querySelectorAll('.size-chip').forEach(b => b.onclick = () => {
+    $('#sz').value = $('#sz').value.trim() === b.dataset.v ? '' : b.dataset.v;
+    renderOrderSizeChips();
+  });
 }
 
 async function pushDraft() {
@@ -776,6 +1142,7 @@ async function pushDraft() {
 
     $('#sz').value = '';
     $('#co').value = '';
+    renderOrderSizeChips();
     $('#qt').value = 1;
     $('#ph').value = '';
     $('#pl').value = '';
@@ -797,8 +1164,7 @@ function checkDup() {
   if (!c) return;
   box.innerHTML = `⚠️ Такой клиент уже есть: <b>${esc(clientName(c.id))}</b>. <button type="button" class="ghost" id="dupPick">Выбрать его</button>`;
   $('#dupPick').onclick = () => {
-    $('#cl').value = String(c.id);
-    $('#newc').classList.add('hide');
+    setClient(c.id);
     $('#un').value = '';
     $('#on').value = '';
     box.classList.add('hide');
@@ -857,7 +1223,8 @@ async function saveOrder() {
 function publishHtml() {
   pubSizes.clear();
   colorFiles = [];
-  const sizeChips = SIZES.map(s => `<button type="button" class="size-chip" data-size="${s}">${s}</button>`).join('');
+  extraSizes = [];
+  smallFit = false;
 
   return `
     <div class="subtabs">
@@ -895,14 +1262,17 @@ function publishHtml() {
         </div>
 
         <label>Категория</label>
-        <input id="pubCategory" placeholder="Например: коженка">
+        <input type="hidden" id="pubCategory" value="">
+        <button type="button" class="picker empty-v" id="catBtn">Выбрать категорию</button>
 
         <label>Цена, сум</label>
         <input id="pubPrice" inputmode="numeric" autocomplete="off" placeholder="160 000">
         <div class="price-hint" id="pubPriceHint"></div>
 
         <label>Размеры (нажми, чтобы выбрать)</label>
-        <div class="size-row">${sizeChips}</div>
+        <div class="size-row" id="sizeRow"></div>
+        <div class="row" style="margin-bottom:6px"><input id="pubSizeCustom" placeholder="Свой размер, например 42–44" style="margin:0" autocomplete="off"><button type="button" class="ghost" id="addSizeBtn" style="height:46px">＋</button></div>
+        <div class="swrow big"><button type="button" class="sw" id="smallFitBtn" role="switch" aria-checked="false"><span></span></button><span class="sw-t">Маломерка (детская вещь)</span></div>
 
         <label>Ссылка Pin-Duoduo (только для группы «Товары»)</label>
         <input id="pubLink" type="url" placeholder="https://...">
@@ -1000,7 +1370,7 @@ function updateCardPreview() {
     article: editArticle ? artLabel(editArticle) : nextArticleLabel(),
     category: $('#pubCategory')?.value.trim(),
     price: digits($('#pubPrice')?.value),
-    sizes: SIZES.filter(s => pubSizes.has(s)).join(' • '),
+    sizes: buildSizes(),
     link: $('#pubLink')?.value.trim()
   });
 }
@@ -1049,8 +1419,80 @@ function updatePublishButton() {
   b.textContent = editArticle ? 'Сохранить изменения' : (useTimer ? 'Запланировать публикацию' : 'Опубликовать карточку');
 }
 
-function syncSizeChips() {
-  document.querySelectorAll('.size-chip').forEach(c => c.classList.toggle('on', pubSizes.has(c.dataset.size)));
+function syncSizeChips() { renderSizeChips(); }
+
+function renderSizeChips() {
+  const row = $('#sizeRow');
+  if (!row) return;
+  const cat = $('#pubCategory').value;
+  if (!cat) { row.innerHTML = '<div class="m">Сначала выбери категорию, и появятся размеры</div>'; return; }
+  const base = sizeBase(cat);
+  const opts = [...base, ...extraSizes.filter(x => !base.includes(x)), NO_SIZE];
+  row.innerHTML = opts.map(v => `<button type="button" class="size-chip ${pubSizes.has(v) ? 'on' : ''}" data-size="${esc(v)}">${esc(v)}</button>`).join('');
+  row.querySelectorAll('.size-chip').forEach(chip => chip.onclick = () => {
+    const v = chip.dataset.size;
+    if (v === NO_SIZE) {
+      if (pubSizes.has(NO_SIZE)) pubSizes.delete(NO_SIZE); else { pubSizes.clear(); pubSizes.add(NO_SIZE); }
+    } else {
+      pubSizes.delete(NO_SIZE);
+      if (pubSizes.has(v)) pubSizes.delete(v); else pubSizes.add(v);
+    }
+    renderSizeChips();
+    updateCardPreview();
+    savePubDraft();
+  });
+}
+
+function setCategory(name, keepSizes) {
+  $('#pubCategory').value = name || '';
+  const btn = $('#catBtn');
+  btn.textContent = name || 'Выбрать категорию';
+  btn.classList.toggle('empty-v', !name);
+  if (!keepSizes) {
+    pubSizes.clear();
+    extraSizes = [];
+    smallFit = false;
+    const sf = $('#smallFitBtn');
+    if (sf) { sf.classList.remove('on'); sf.setAttribute('aria-checked', 'false'); }
+  }
+  renderSizeChips();
+  updateCardPreview();
+}
+
+// итоговая строка размеров для поста
+function buildSizes() {
+  let text;
+  if (pubSizes.has(NO_SIZE)) {
+    text = NO_SIZE_TEXT;
+  } else {
+    const base = sizeBase($('#pubCategory').value);
+    const ordered = [...base.filter(x => pubSizes.has(x)), ...extraSizes.filter(x => pubSizes.has(x) && !base.includes(x))];
+    pubSizes.forEach(x => { if (!ordered.includes(x)) ordered.push(x); });
+    text = ordered.join(' • ');
+  }
+  if (smallFit && text && !pubSizes.has(NO_SIZE)) text += ' — ' + SMALL_FIT_TEXT;
+  return text;
+}
+
+function addCustomSize() {
+  const v = $('#pubSizeCustom').value.trim();
+  if (!v) return;
+  if (!$('#pubCategory').value) { alertMsg('Сначала выбери категорию'); return; }
+  pubSizes.delete(NO_SIZE);
+  pubSizes.add(v);
+  if (!sizeBase($('#pubCategory').value).includes(v) && !extraSizes.includes(v)) extraSizes.push(v);
+  $('#pubSizeCustom').value = '';
+  renderSizeChips();
+  updateCardPreview();
+  savePubDraft();
+}
+
+function setSmallFit(on) {
+  smallFit = !!on;
+  const b = $('#smallFitBtn');
+  if (b) { b.classList.toggle('on', smallFit); b.setAttribute('aria-checked', smallFit ? 'true' : 'false'); }
+  updateCardPreview();
+  savePubDraft();
 }
 
 /* черновик (текст, цена, размеры) переживает закрытие приложения */
@@ -1058,8 +1500,8 @@ function savePubDraft() {
   if (editArticle) return;
   try {
     localStorage.setItem('pub_draft', JSON.stringify({
-      category: $('#pubCategory').value, price: $('#pubPrice').value,
-      link: $('#pubLink').value, sizes: [...pubSizes]
+      category: $('#pubCategory').value, price: $('#pubPrice').value, link: $('#pubLink').value,
+      sizes: [...pubSizes], extra: extraSizes, small: smallFit
     }));
   } catch (_) {}
 }
@@ -1068,11 +1510,12 @@ function restorePubDraft() {
   try {
     const d = JSON.parse(localStorage.getItem('pub_draft') || 'null');
     if (!d) return;
-    $('#pubCategory').value = d.category || '';
+    extraSizes = d.extra || [];
+    (d.sizes || []).forEach(x => pubSizes.add(x));
+    setCategory(d.category || '', true);
     $('#pubPrice').value = fmtDigits(d.price || '');
     $('#pubLink').value = d.link || '';
-    (d.sizes || []).forEach(x => pubSizes.add(x));
-    syncSizeChips();
+    setSmallFit(!!d.small);
     updatePriceHint();
   } catch (_) {}
 }
@@ -1086,11 +1529,13 @@ function resetPublishForm() {
   renderFilePreviews($('#colorPhotos'), 'colorPhotosPreview', 'colorPhotosLabel', 'Можно сразу несколько');
   colorFiles = [];
   updateColorsCount();
-  $('#pubCategory').value = '';
+  setCategory('');
   $('#pubPrice').value = '';
   $('#pubLink').value = '';
   pubSizes.clear();
-  syncSizeChips();
+  extraSizes = [];
+  setSmallFit(false);
+  renderSizeChips();
   $('#schedAt').value = '';
   setEditMode(false);
   setTimerMode(false);
@@ -1124,11 +1569,15 @@ async function loadEdit() {
     resetPublishForm();
     setEditMode(true, art);
 
-    $('#pubCategory').value = p.category || '';
+    const rawSizes = String(p.sizes || '');
+    const core = rawSizes.replace(/\s*[—-]\s*маломерк.*$/i, '').trim();
+    const catName = String(p.category || '').replace(/_/g, ' ');
+    if (core.toLowerCase().startsWith(NO_SIZE)) pubSizes.add(NO_SIZE);
+    else core.split('•').map(x => x.trim()).filter(Boolean).forEach(x => { pubSizes.add(x); if (!sizeBase(catName).includes(x)) extraSizes.push(x); });
+    setCategory(catName, true);
+    setSmallFit(/маломерк/i.test(rawSizes));
     $('#pubPrice').value = fmtDigits(p.price || '');
     $('#pubLink').value = p.link || '';
-    (p.sizes || '').split('•').map(x => x.trim().toUpperCase()).filter(x => SIZES.includes(x)).forEach(x => pubSizes.add(x));
-    syncSizeChips();
 
     $('#editInfo').textContent = (p.hasGroup ? 'канал + «Товары»' : 'только канал') +
       (p.colorCount ? ` · расцветок: ${p.colorCount}` : '');
@@ -1152,9 +1601,9 @@ async function loadEdit() {
 /* ---------- ПУБЛИКАЦИЯ: ОТПРАВКА ---------- */
 function readForm() {
   return {
-    category: $('#pubCategory').value.trim(),
+    category: $('#pubCategory').value.trim().replace(/\s+/g, '_'),
     price: digits($('#pubPrice').value),
-    sizes: SIZES.filter(s => pubSizes.has(s)).join(' • '),
+    sizes: buildSizes(),
     link: $('#pubLink').value.trim()
   };
 }
@@ -1374,13 +1823,9 @@ function bindPublish() {
 
   bindMoney($('#pubPrice'), () => { updatePriceHint(); updateCardPreview(); savePubDraft(); });
 
-  document.querySelectorAll('.size-chip').forEach(chip => chip.onclick = () => {
-    const s = chip.dataset.size;
-    if (pubSizes.has(s)) pubSizes.delete(s); else pubSizes.add(s);
-    chip.classList.toggle('on', pubSizes.has(s));
-    updateCardPreview();
-    savePubDraft();
-  });
+  $('#catBtn').onclick = () => openCategorySheet($('#pubCategory').value, v => { setCategory(v); savePubDraft(); });
+  $('#addSizeBtn').onclick = addCustomSize;
+  $('#smallFitBtn').onclick = () => setSmallFit(!smallFit);
 
   ['pubCategory', 'pubLink'].forEach(id => $('#' + id).addEventListener('input', () => { updateCardPreview(); savePubDraft(); }));
 
@@ -1428,6 +1873,7 @@ function bindPublish() {
   };
   $('#resetTplBtn').onclick = () => { $('#tplInput').value = DEFAULT_TEMPLATE; updateTplPreview(); };
 
+  renderSizeChips();
   restorePubDraft();
   updateCardPreview();
   updateTplPreview();
@@ -1435,7 +1881,7 @@ function bindPublish() {
 }
 
 /* ---------- СТАРТ ---------- */
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.t; render(); });
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.t; archiveView = false; closeSheet(); render(); });
 
 $('#themeBtn').onclick = () => {
   theme = theme === 'light' ? 'dark' : 'light';
