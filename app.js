@@ -1,7 +1,7 @@
-/* VΛNTR Orders · app.js · версия 3.2 */
+/* VΛNTR Orders · app.js · версия 3.3 */
 
 /* ---------- ИНИЦИАЛИЗАЦИЯ ---------- */
-const APP_VERSION = '3.2';
+const APP_VERSION = '3.3';
 const SUPABASE_URL = 'https://oabfhrabmszvtciassfs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_s7wXxo6hK27X_4u5WQf5HA_UG_4V_l5';
 const ADMIN_IDS = [7279916060];
@@ -152,6 +152,112 @@ const V_CSS = `
 `;
 document.head.insertAdjacentHTML('beforeend', '<style id="v-css">' + V_CSS + '</style>');
 
+/* ---------- ДИЗАЙН 3.3: анимации, акцент по разделам, окна, дневная тема ---------- */
+const V33_CSS = `
+@property --stage{syntax:'<color>';inherits:true;initial-value:#8f9cff}
+:root{--stage:#8f9cff;--on-stage:#14160a;--ease:cubic-bezier(.2,.8,.2,1);transition:--stage .6s ease}
+
+[data-theme="light"]{
+  --bg:#eceff5;--top1:#ffffff;--s1:#ffffff;--s2:#e8ebf2;--card1:#ffffff;--line:#e0e4ed;
+  --text:#14161c;--mute:#697080;--input:#f3f5fa;--bar:rgba(255,255,255,.9);
+  --shadow:rgba(45,55,100,.11);--glow:rgba(130,170,20,.32);
+}
+
+body{background:var(--bg);background:radial-gradient(900px 380px at 50% -140px,color-mix(in srgb,var(--stage) 16%,transparent),transparent) no-repeat,var(--bg);font-variant-numeric:tabular-nums}
+.top{background:linear-gradient(180deg,var(--top1) 0%,var(--bg) 100%)}
+.top::after{content:'';position:absolute;left:16px;right:16px;bottom:2px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--stage),transparent);opacity:.95}
+
+button{transition:transform .16s var(--ease),background .2s,border-color .2s,box-shadow .2s,color .2s,opacity .2s}
+button:active{transform:scale(.96)}
+.card{border-radius:22px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 10px 28px var(--shadow)}
+.ghost{border-radius:999px;padding:9px 15px;background:transparent}
+.ghost:active{background:var(--s2)}
+.btn-go{border-radius:999px;padding:10px 18px;box-shadow:0 4px 14px var(--glow)}
+.btn-go.danger{background:var(--bad);color:#fff;box-shadow:none}
+button.main{border-radius:18px;padding:16px}
+input,select,textarea{border-radius:16px;padding:14px 15px;transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus,textarea:focus{border-color:var(--stage);box-shadow:0 0 0 4px var(--vio-bg);box-shadow:0 0 0 4px color-mix(in srgb,var(--stage) 20%,transparent)}
+.picker{border-radius:16px;padding:14px 15px;transition:border-color .2s,transform .16s var(--ease)}
+.picker:active{transform:scale(.99);border-color:var(--stage)}
+.size-chip{transition:all .2s var(--ease)}
+.size-chip.on{transform:translateY(-1px)}
+
+/* нижняя панель: плавающая «таблетка» едет к выбранной вкладке */
+.tabs{border-radius:26px;padding:7px;position:fixed}
+.tab{position:relative;z-index:1;transition:color .25s}
+.tab.on{background:transparent;box-shadow:none;color:var(--accent-t)}
+.tabs .ind{top:7px;bottom:7px;border-radius:19px;background:var(--accent);box-shadow:0 6px 18px var(--glow)}
+.ind{position:absolute;left:0;opacity:0;pointer-events:none;transition:transform .42s var(--ease),width .42s var(--ease),opacity .2s}
+
+/* вкладки внутри раздела: цвет меняется вместе с этапом */
+.subtabs{position:relative;border-radius:18px;padding:5px}
+.subtab{position:relative;z-index:1;background:transparent;transition:color .25s}
+.subtab.on{background:transparent;color:var(--on-stage)}
+.subtab.on small,.subtab.on small span{color:inherit}
+.subtabs .ind{top:5px;bottom:5px;border-radius:13px;background:var(--stage);box-shadow:0 6px 16px var(--glow);box-shadow:0 6px 16px color-mix(in srgb,var(--stage) 35%,transparent)}
+
+/* фильтр: аккуратная кнопка вместо шестерёнки */
+.filter-btn{display:flex;align-items:center;justify-content:center;width:54px;border-radius:18px;color:var(--mute);position:relative}
+.filter-btn.on{color:var(--stage);border-color:var(--stage);background:var(--vio-bg);background:color-mix(in srgb,var(--stage) 14%,transparent)}
+.filter-btn b{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--stage);color:var(--on-stage);font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center}
+
+/* клиенты: плавное раскрытие */
+.grp{border-radius:22px}
+.grp-head{transition:background .2s}
+.grp-head:active{background:var(--s2)}
+.grp-collapse{display:grid;grid-template-rows:0fr;transition:grid-template-rows .36s var(--ease)}
+.grp.open .grp-collapse{grid-template-rows:1fr}
+.grp-inner{overflow:hidden;min-height:0}
+.grp-inner .grp-body{border-top:1px solid var(--line)}
+
+/* появление экранов и карточек */
+#view.swap{animation:viewIn .34s var(--ease)}
+#view.swap .grp,#view.swap>div>.card{animation:cardIn .42s var(--ease) both;animation-delay:calc(var(--i,0)*45ms)}
+@keyframes viewIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes cardIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+
+/* нижние шторки и окна */
+.sheet-bg{-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:fadeIn .22s}
+.sheet-panel{border-radius:28px 28px 0 0;animation:sheetUp .3s var(--ease)}
+.sheet.closing .sheet-bg{animation:fadeOut .2s forwards}
+.sheet.closing .sheet-panel{animation:sheetDown .22s ease-in forwards}
+.sheet-item{transition:background .15s,padding .2s var(--ease);border-radius:12px;border-bottom:1px solid transparent}
+.sheet-item:active{background:var(--s2)}
+.sheet-item.on::after{content:'✓';color:var(--stage);font-weight:900;margin-left:8px}
+.sheet-sec{color:var(--stage)}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes sheetDown{to{transform:translateY(60px);opacity:0}}
+
+.dlg{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:24px}
+.dlg-bg{position:absolute;inset:0;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:fadeIn .2s}
+.dlg-card{position:relative;width:100%;max-width:340px;background:var(--card1);border:1px solid var(--line);border-radius:28px;padding:26px 20px 18px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);animation:popIn .3s var(--ease)}
+.dlg-ic{font-size:36px;margin-bottom:10px}
+.dlg-title{font-size:17px;font-weight:800;margin-bottom:6px}
+.dlg-text{font-size:15px;line-height:1.5;margin-bottom:20px;color:var(--text)}
+.dlg-btns{display:flex;gap:10px}
+.dlg-btns button{flex:1;height:48px;padding:0}
+.dlg.closing .dlg-bg{animation:fadeOut .18s forwards}
+.dlg.closing .dlg-card{animation:popOut .18s forwards}
+@keyframes popIn{from{opacity:0;transform:scale(.9) translateY(10px)}to{opacity:1;transform:none}}
+@keyframes popOut{to{opacity:0;transform:scale(.94)}}
+
+.toast{border-radius:18px;gap:10px;justify-content:flex-start}
+.toast span{flex:1}
+.toast button{flex-shrink:0}
+.toast.err{background:var(--bad);color:#fff}
+.toast.err button{color:#fff}
+.toast.ok .t-ic{color:var(--ok)}
+
+/* переключатель */
+.sw{width:48px;height:28px;border-radius:14px}
+.sw span{width:22px;height:22px;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+.sw.on span{transform:translateX(20px)}
+
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+`;
+document.head.insertAdjacentHTML('beforeend', '<style id="v-css2">' + V33_CSS + '</style>');
+
 /* ---------- УТИЛИТЫ ---------- */
 const fmt = n => Math.round(n || 0).toLocaleString('ru-RU');
 const fmtRate = n => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
@@ -168,14 +274,33 @@ function bindMoney(el, cb) {
   });
 }
 
-function alertMsg(m) { if (tg.showAlert) tg.showAlert(m); else alert(m); }
+function alertMsg(m) {
+  const text = String(m || '');
+  const isErr = /ошибк|не удалось|не получилось|не вышло|не найден|нет доступа|не загруз|выбери|впиши|укажи|добавь|заполни|введи|проверь|не раньше|уже есть|нельзя/i.test(text);
+  if (text.length > 110) { dialog({ icon: isErr ? '⚠️' : '✅', text, ok: 'Понятно' }); return; }
+  toast(text, null, isErr ? 'err' : 'ok');
+}
 
 function askConfirm(text) {
+  const danger = /удалить|отменить публикацию|исчезнет/i.test(text);
+  return dialog({ icon: danger ? '🗑' : '❓', text, ok: 'Да', cancel: 'Нет', danger });
+}
+
+function dialog({ icon = '❓', title = '', text, ok = 'Ок', cancel = '', danger = false }) {
   return new Promise(resolve => {
-    try {
-      if (tg.showConfirm) { tg.showConfirm(text, resolve); return; }
-    } catch (_) {}
-    resolve(confirm(text));
+    document.querySelectorAll('.dlg').forEach(e => e.remove());
+    const el = document.createElement('div');
+    el.className = 'dlg';
+    el.innerHTML = `<div class="dlg-bg"></div><div class="dlg-card">
+      <div class="dlg-ic">${icon}</div>
+      ${title ? `<div class="dlg-title">${esc(title)}</div>` : ''}
+      <div class="dlg-text">${esc(text).replace(/\\n/g, '<br>')}</div>
+      <div class="dlg-btns">${cancel ? `<button type="button" class="ghost" data-r="0">${esc(cancel)}</button>` : ''}<button type="button" class="btn-go ${danger ? 'danger' : ''}" data-r="1">${esc(ok)}</button></div>
+    </div>`;
+    document.body.appendChild(el);
+    const done = r => { el.classList.add('closing'); setTimeout(() => el.remove(), 190); resolve(r); };
+    el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => done(b.dataset.r === '1'));
+    el.querySelector('.dlg-bg').onclick = () => done(false);
   });
 }
 
@@ -188,11 +313,16 @@ function withTimeout(promise, ms, label) {
 }
 
 /* ---------- НИЖНЯЯ ШТОРКА (вместо экрана выбора на весь экран) ---------- */
-function closeSheet() { const el = $('#sheet'); if (el) el.remove(); }
+function closeSheet() {
+  const el = $('#sheet');
+  if (!el) return;
+  el.classList.add('closing');
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 210);
+}
 
 // sections: [{ title, items: [{ value, label, sub, on, del }] }]
 function openSheet({ title, sections, search, onPick, onCustom, onDel }) {
-  closeSheet();
+  document.querySelectorAll('.sheet').forEach(e => e.remove());
   const wrap = document.createElement('div');
   wrap.id = 'sheet';
   wrap.className = 'sheet';
@@ -207,7 +337,7 @@ function openSheet({ title, sections, search, onPick, onCustom, onDel }) {
   document.body.appendChild(wrap);
 
   const draw = () => {
-    const raw = (($('#sheetSearch') || {}).value || '').trim();
+    const raw = ((wrap.querySelector('#sheetSearch') || {}).value || '').trim();
     const q = norm(raw);
     let html = '';
     sections.forEach(sec => {
@@ -222,7 +352,7 @@ function openSheet({ title, sections, search, onPick, onCustom, onDel }) {
     if (onCustom && raw && !exact) html += `<button type="button" class="sheet-item sheet-new" data-custom="1">➕ Использовать «${esc(raw)}»</button>`;
     if (!html) html = '<div class="m" style="padding:14px">Ничего не найдено</div>';
 
-    const list = $('#sheetList');
+    const list = wrap.querySelector('#sheetList');
     list.innerHTML = html;
     list.querySelectorAll('[data-v]').forEach(b => b.onclick = e => {
       if (e.target.dataset.del) {
@@ -240,19 +370,20 @@ function openSheet({ title, sections, search, onPick, onCustom, onDel }) {
   };
 
   draw();
-  const si = $('#sheetSearch');
+  const si = wrap.querySelector('#sheetSearch');
   if (si) si.addEventListener('input', draw);
 }
 
 let toastTimer = null;
-function toast(text, undoFn) {
+function toast(text, undoFn, kind) {
   let el = $('#toast');
   if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; document.body.appendChild(el); }
-  el.innerHTML = `<span>${esc(text)}</span>${undoFn ? '<button type="button" id="toastUndo">Отменить</button>' : ''}`;
-  el.classList.add('show');
+  el.className = 'toast ' + (kind || 'ok') + ' show';
+  const ic = kind === 'err' ? '⚠️' : '✓';
+  el.innerHTML = `<b class="t-ic">${ic}</b><span>${esc(text)}</span>${undoFn ? '<button type="button" id="toastUndo">Отменить</button>' : ''}`;
   if (undoFn) $('#toastUndo').onclick = () => { el.classList.remove('show'); undoFn(); };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 6000);
+  toastTimer = setTimeout(() => el.classList.remove('show'), undoFn ? 6000 : kind === 'err' ? 5000 : 3500);
 }
 
 async function copyText(t) {
@@ -395,12 +526,62 @@ async function callFn(action, payload = {}, ms = 45000) {
 }
 
 /* ---------- ТЕМА ---------- */
+// акцент меняется вместе с разделом и плавно перетекает (см. --stage в стилях)
+const ACCENTS = {
+  dark: { todo: '#ffb547', ordered: '#8f9cff', arrived: '#4fe3c1', add: '#62c9ff', publish: '#d8f26b', stat: '#ffd166', archive: '#c49bff' },
+  light: { todo: '#d98a00', ordered: '#4f5fe8', arrived: '#0f9e83', add: '#1b8fd0', publish: '#6f8f00', stat: '#b8860b', archive: '#8a4fe0' }
+};
+
+function setAccent() {
+  const key = tab === 'orders' ? orderTab : tab === 'stat' && archiveView ? 'archive' : tab;
+  const map = ACCENTS[theme] || ACCENTS.dark;
+  const r = document.documentElement.style;
+  r.setProperty('--stage', map[key] || map.publish);
+  r.setProperty('--on-stage', theme === 'light' && (key === 'ordered' || key === 'archive' || key === 'add' || key === 'arrived') ? '#ffffff' : '#14160a');
+}
+
+// «таблетка» под выбранной вкладкой плавно переезжает на новую
+const indPos = {};
+function slideInd(container, key, activeSel) {
+  if (!container) return;
+  let ind = container.querySelector(':scope > .ind');
+  if (!ind) { ind = document.createElement('span'); ind.className = 'ind'; container.prepend(ind); }
+  const act = container.querySelector(activeSel);
+  if (!act) { ind.style.opacity = '0'; return; }
+  const left = act.offsetLeft, width = act.offsetWidth;
+  const prev = indPos[key];
+  if (prev) {
+    ind.style.transition = 'none';
+    ind.style.width = prev.width + 'px';
+    ind.style.transform = `translateX(${prev.left}px)`;
+    void ind.offsetWidth;
+  }
+  ind.style.transition = '';
+  ind.style.opacity = '1';
+  ind.style.width = width + 'px';
+  ind.style.transform = `translateX(${left}px)`;
+  indPos[key] = { left, width };
+}
+
+let lastViewKey = '';
+function animateView() {
+  const key = [tab, orderTab, archiveView, pubTab].join(':');
+  if (key === lastViewKey) return;
+  lastViewKey = key;
+  const v = $('#view');
+  v.classList.remove('swap');
+  void v.offsetWidth;
+  v.classList.add('swap');
+  setTimeout(() => v.classList.remove('swap'), 900);
+}
+
 function applyTheme() {
   document.documentElement.dataset.theme = theme;
   const bg = theme === 'light' ? '#f2f3f6' : '#121214';
   try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (_) {}
   const b = $('#themeBtn');
   if (b) b.textContent = theme === 'light' ? '🌙' : '☀️';
+  setAccent();
 }
 
 /* ---------- ФОТО ---------- */
@@ -571,7 +752,7 @@ function mountPane(name, build, bind) {
   }
 }
 
-function render() {
+function renderCore() {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
   const view = $('#view');
   const title = $('#title');
@@ -590,7 +771,7 @@ function render() {
         <div class="subtabs" style="flex:1">
           ${shown.map(x => `<button class="subtab ${orderTab === x.k ? 'on' : ''}" data-order-tab="${x.k}">${x.t}<small>${stat[x.k].n} · <span class="ok-t">✓${stat[x.k].paid}</span> <span class="bad-t">✗${stat[x.k].n - stat[x.k].paid}</span></small></button>`).join('')}
         </div>
-        <button type="button" class="filter-btn ${activeFilters ? 'on' : ''}" id="filterBtn" aria-label="Фильтр">⚙${activeFilters ? '<i></i>' : ''}</button>
+        <button type="button" class="filter-btn ${activeFilters ? 'on' : ''}" id="filterBtn" aria-label="Фильтр"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.3"/><circle cx="10" cy="17" r="2.3"/></svg>${activeFilters ? `<b>${activeFilters}</b>` : ''}</button>
       </div>
       ${listHtml(orderTab)}
     `;
@@ -622,6 +803,18 @@ function render() {
   }
 }
 
+function render() {
+  renderCore();
+  setAccent();
+  animateView();
+  requestAnimationFrame(() => {
+    slideInd($('.tabs'), 'main', '.tab.on');
+    const sub = $('#view').querySelector('.subtabs');
+    if (tab === 'orders') slideInd(sub, 'stage', '.subtab.on');
+    if (tab === 'publish') slideInd(sub, 'pubsub', '.subtab.on');
+  });
+}
+
 /* ---------- СПИСОК ЗАКАЗОВ (по клиентам) ---------- */
 const norm = x => String(x || '').trim().toLowerCase().replace(/^@/, '');
 const itemSum = i => Number(i.price_uzs || 0) * Number(i.qty || 0);
@@ -637,13 +830,24 @@ function groupByClient(pred) {
   return [...map.entries()].map(([cid, its]) => ({ cid, its }));
 }
 
+const payOk = i => payFilter === 'all' || (payFilter === 'paid') === !!i.paid;
+const cargoOk = (i, stage) => stage !== 'ordered' || cargoFilter === 'all' || (cargoFilter === 'paid') === !!i.cargo_paid;
+
 function listHtml(stage) {
   const info = STAGES.find(x => x.k === stage);
-  const groups = groupByClient(i => stageOf(i) === stage
-    && (payFilter === 'all' || (payFilter === 'paid') === !!i.paid)
-    && (stage !== 'arrived' || cargoFilter === 'all' || (cargoFilter === 'paid') === !!i.cargo_paid));
+  const groups = groupByClient(i => stageOf(i) === stage && payOk(i) && cargoOk(i, stage));
   if (!groups.length) return '<div class="empty">Здесь пока пусто</div>';
-  return groups.map(g => groupHtml(g, info)).join('');
+  return groups.map((g, k) => groupHtml(g, info, k)).join('');
+}
+
+// данные группы по текущим вкладке и фильтрам (для плавного раскрытия)
+function groupFor(cid) {
+  const info = STAGES.find(x => x.k === orderTab);
+  const its = [];
+  orders.forEach(o => {
+    if (o.client_id === cid) (o.items || []).forEach(i => { if (stageOf(i) === orderTab && payOk(i) && cargoOk(i, orderTab)) its.push(i); });
+  });
+  return { g: { cid, its }, info };
 }
 
 function openFilterSheet() {
@@ -651,7 +855,7 @@ function openFilterSheet() {
     title: 'Фильтр',
     sections: [
       { title: 'Оплата товара', items: [['all', 'Все'], ['paid', 'Оплачено'], ['unpaid', 'Не оплачено']].map(p => ({ value: 'pay:' + p[0], label: p[1], on: payFilter === p[0] })) },
-      { title: 'Оплата карго (вкладка «Приехало»)', items: [['all', 'Все'], ['paid', 'Оплачено'], ['unpaid', 'Не оплачено']].map(p => ({ value: 'cargo:' + p[0], label: p[1], on: cargoFilter === p[0] })) }
+      { title: 'Оплата карго (вкладка «В пути»)', items: [['all', 'Все'], ['paid', 'Оплачено'], ['unpaid', 'Не оплачено']].map(p => ({ value: 'cargo:' + p[0], label: p[1], on: cargoFilter === p[0] })) }
     ],
     onPick: v => {
       const [k, val] = v.split(':');
@@ -661,7 +865,7 @@ function openFilterSheet() {
   });
 }
 
-function groupHtml(g, info) {
+function groupHtml(g, info, idx) {
   const open = openGroups.has(g.cid);
   const qty = g.its.reduce((x, i) => x + (Number(i.qty) || 0), 0);
   const unpaidItems = g.its.filter(i => !i.paid);
@@ -669,11 +873,11 @@ function groupHtml(g, info) {
   const state = unpaidItems.length
     ? `<span class="bad-t">не оплачено: ${unpaidItems.length}${debt ? ' · ' + fmt(debt) + ' сум' : ''}</span>`
     : '<span class="ok-t">всё оплачено</span>';
-  const cargoLeft = info.k === 'arrived' ? g.its.filter(i => !i.cargo_paid).length : 0;
-  const cargoLine = info.k === 'arrived'
+  const cargoLeft = info.k === 'ordered' ? g.its.filter(i => !i.cargo_paid).length : 0;
+  const cargoLine = info.k === 'ordered'
     ? ` · <span class="${cargoLeft ? 'bad-t' : 'ok-t'}">🚚 ${cargoLeft ? 'карго: ' + cargoLeft : 'карго оплачено'}</span>` : '';
 
-  return `<div class="card grp ${unpaidItems.length ? 'has-debt' : 'all-paid'}">
+  return `<div class="card grp ${unpaidItems.length ? 'has-debt' : 'all-paid'} ${open ? 'open' : ''}" data-cid="${g.cid}" style="--i:${Math.min(idx || 0, 8)}">
     <div class="grp-head" onclick="toggleGroup(${g.cid})">
       <div style="flex:1;min-width:0">
         <div class="grp-name">${esc(clientName(g.cid))}</div>
@@ -681,7 +885,7 @@ function groupHtml(g, info) {
       </div>
       <span class="chev ${open ? 'open' : ''}">▾</span>
     </div>
-    ${open ? groupBody(g, info) : ''}
+    <div class="grp-collapse"><div class="grp-inner">${open ? groupBody(g, info) : ''}</div></div>
   </div>`;
 }
 
@@ -709,7 +913,7 @@ function itemRowHtml(i, info) {
       <div class="t">${esc(i.title)} ×${i.qty}</div>
       <div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${fmt(i.cost_cny)} ${Y}</div>
       <div class="swrow">${switchHtml(i.paid, `togglePaid(${i.id})`)}<span class="sw-t ${i.paid ? 'ok-t' : 'bad-t'}">${i.paid ? 'оплачено' : 'не оплачено'}</span></div>
-      ${info.k === 'arrived' ? `<div class="swrow">${switchHtml(i.cargo_paid, `toggleCargo(${i.id})`)}<span class="sw-t ${i.cargo_paid ? 'ok-t' : 'bad-t'}">🚚 карго ${i.cargo_paid ? 'оплачено' : 'не оплачено'}</span></div>` : ''}
+      ${info.k === 'ordered' ? `<div class="swrow">${switchHtml(i.cargo_paid, `toggleCargo(${i.id})`)}<span class="sw-t ${i.cargo_paid ? 'ok-t' : 'bad-t'}">🚚 карго ${i.cargo_paid ? 'оплачено' : 'не оплачено'}</span></div>` : ''}
       <div class="item-actions">
         ${info.next ? `<button class="btn-go" onclick="moveItem(${i.id}, '${info.next}')">${info.btn}</button>` : ''}
         <button class="ghost" onclick="startEdit(${i.id})">✎</button>
@@ -758,9 +962,30 @@ function clientPanelHtml(cid) {
 }
 
 function toggleGroup(cid) {
-  if (openGroups.has(cid)) { openGroups.delete(cid); if (panelClient === cid) panelClient = null; }
-  else openGroups.add(cid);
-  render();
+  const el = document.querySelector(`.grp[data-cid="${cid}"]`);
+  const opening = !openGroups.has(cid);
+
+  if (!el || tab !== 'orders') {
+    if (opening) openGroups.add(cid); else { openGroups.delete(cid); if (panelClient === cid) panelClient = null; }
+    render();
+    return;
+  }
+
+  if (opening) {
+    openGroups.add(cid);
+    const inner = el.querySelector('.grp-inner');
+    if (!inner.firstElementChild) {
+      const { g, info } = groupFor(cid);
+      inner.innerHTML = groupBody(g, info);
+    }
+    el.querySelector('.chev').classList.add('open');
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open')));
+  } else {
+    openGroups.delete(cid);
+    if (panelClient === cid) { panelClient = null; }
+    el.querySelector('.chev').classList.remove('open');
+    el.classList.remove('open');
+  }
 }
 
 function toggleClientPanel(cid) { panelClient = panelClient === cid ? null : cid; render(); }
@@ -976,7 +1201,7 @@ function statHtml() {
   const delivered = allItems().filter(x => stageOf(x.i) === 'delivered');
   const archN = delivered.reduce((x, y) => x + (Number(y.i.qty) || 0), 0);
   const archClients = new Set(delivered.map(x => x.cid)).size;
-  const cargoLeft = allItems().filter(x => stageOf(x.i) === 'arrived' && !x.i.cargo_paid).length;
+  const cargoLeft = allItems().filter(x => stageOf(x.i) === 'ordered' && !x.i.cargo_paid).length;
 
   return `
     <div class="card">
@@ -987,7 +1212,7 @@ function statHtml() {
     <div class="card">
       <label>Клиенты должны (не оплачено)</label>
       <div class="big ${debt ? 'neg' : 'pos'}">${fmt(debt)} сум</div>
-      <div class="conv">позиций без оплаты: ${debtN}<br>🚚 карго не оплачено (приехали): ${cargoLeft}</div>
+      <div class="conv">позиций без оплаты: ${debtN}<br>🚚 карго не оплачено (в пути): ${cargoLeft}</div>
     </div>
     <div class="g2">
       <div class="card"><label>Выручка</label><div><b>${fmt(revUzs)}</b> сум</div></div>
@@ -1819,6 +2044,7 @@ function bindPublish() {
     document.querySelectorAll('[data-pub-tab]').forEach(x => x.classList.toggle('on', x.dataset.pubTab === pubTab));
     $('#pubCard').classList.toggle('hide', pubTab !== 'card');
     $('#pubTpl').classList.toggle('hide', pubTab !== 'tpl');
+    slideInd($('#view').querySelector('.subtabs'), 'pubsub', '.subtab.on');
   });
 
   bindMoney($('#pubPrice'), () => { updatePriceHint(); updateCardPreview(); savePubDraft(); });
@@ -1894,6 +2120,8 @@ $('#rate').onclick = () => loadRate();
 document.querySelector('.hd-left').insertAdjacentHTML('beforeend', '<div class="ver">v' + APP_VERSION + '</div>');
 
 applyTheme();
+requestAnimationFrame(() => slideInd($('.tabs'), 'main', '.tab.on'));
+window.addEventListener('resize', () => slideInd($('.tabs'), 'main', '.tab.on'));
 
 // курс: при запуске, каждые 10 минут и при возвращении в приложение
 setInterval(loadRate, 10 * 60 * 1000);
