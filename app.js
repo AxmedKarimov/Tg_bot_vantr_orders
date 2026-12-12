@@ -1,7 +1,7 @@
-/* VΛNTR Orders · app.js · версия 3.3 */
+/* VΛNTR Orders · app.js · версия 3.4 */
 
 /* ---------- ИНИЦИАЛИЗАЦИЯ ---------- */
-const APP_VERSION = '3.3';
+const APP_VERSION = '3.4';
 const SUPABASE_URL = 'https://oabfhrabmszvtciassfs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_s7wXxo6hK27X_4u5WQf5HA_UG_4V_l5';
 const ADMIN_IDS = [7279916060];
@@ -83,6 +83,11 @@ let cargoFilter = 'all';        // фильтр карго (во вкладке 
 let archiveView = false;        // открыт ли экран архива
 let extraSizes = [];            // свои размеры текущей карточки
 let smallFit = false;           // включена ли «маломерка»
+let payPct = 0;                 // процент оплаты у позиции в форме заказа
+let calcMarkup = localStorage.getItem('calc_mode') === '1';       // режим калькулятора с поправкой
+let markupAmt = +localStorage.getItem('calc_markup') || 20000;    // сумма поправки, сум
+if (calcMarkup) document.body.classList.add('calc-private');
+const PAY_PRESETS = [0, 30, 50, 70, 80, 85, 100];
 const panes = {};           // готовые вкладки: поля остаются заполненными при переключении
 
 const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
@@ -257,6 +262,18 @@ input:focus,select:focus,textarea:focus{border-color:var(--stage);box-shadow:0 0
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 `;
 document.head.insertAdjacentHTML('beforeend', '<style id="v-css2">' + V33_CSS + '</style>');
+document.head.insertAdjacentHTML('beforeend', '<style id="v-css3">' + `
+.warn-t{color:#ffb547;font-weight:700}
+[data-theme="light"] .warn-t{color:#b86e00}
+.grp.has-part{border-left-color:#ffb547}
+.pay-mini{padding:4px 10px;margin-left:auto;font-size:14px}
+.pay-sum{padding:12px 14px;border-radius:14px;background:var(--input);line-height:1.6;font-size:14px}
+.size-chip small{display:block;font-size:10px;opacity:.7;margin-top:1px;font-weight:600}
+.calc-title{display:flex;align-items:center;padding:6px 0 8px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.cdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mute);opacity:.3;margin-left:8px}
+.cdot.on{background:var(--ok);opacity:.5}
+body.calc-private .rate{display:none}
+` + '</style>');
 
 /* ---------- УТИЛИТЫ ---------- */
 const fmt = n => Math.round(n || 0).toLocaleString('ru-RU');
@@ -762,7 +779,7 @@ function renderCore() {
     const shown = STAGES.filter(x => x.k !== 'delivered'); // «Выдано» живёт в профиле, в архиве
     const stat = {};
     STAGES.forEach(x => stat[x.k] = { n: 0, paid: 0 });
-    orders.forEach(o => (o.items || []).forEach(i => { const st = stat[stageOf(i)]; st.n++; if (i.paid) st.paid++; }));
+    orders.forEach(o => (o.items || []).forEach(i => { const st = stat[stageOf(i)]; st.n++; if (isPaid(i)) st.paid++; }));
     if (!shown.some(x => x.k === orderTab)) orderTab = 'todo';
     const activeFilters = (payFilter !== 'all' ? 1 : 0) + (cargoFilter !== 'all' ? 1 : 0);
 
@@ -778,6 +795,7 @@ function renderCore() {
     view.querySelectorAll('[data-order-tab]').forEach(b => b.onclick = () => { orderTab = b.dataset.orderTab; render(); });
     $('#filterBtn').onclick = openFilterSheet;
     bindMoney($('#ei-price'));
+    bindMoney($('#ei-paid'));
   }
 
   if (tab === 'add') {
@@ -818,6 +836,19 @@ function render() {
 /* ---------- СПИСОК ЗАКАЗОВ (по клиентам) ---------- */
 const norm = x => String(x || '').trim().toLowerCase().replace(/^@/, '');
 const itemSum = i => Number(i.price_uzs || 0) * Number(i.qty || 0);
+// оплата: сколько заплатил клиент, сколько долг (старые «оплачено» без суммы считаются полностью оплаченными)
+const paidOf = i => i.paid ? itemSum(i) : Math.min(Number(i.paid_uzs) || 0, itemSum(i));
+const debtOf = i => Math.max(0, itemSum(i) - paidOf(i));
+const isPaid = i => itemSum(i) > 0 ? debtOf(i) <= 0 : !!i.paid;
+const pctOf = i => itemSum(i) ? Math.round(paidOf(i) / itemSum(i) * 100) : 0;
+const payClass = i => isPaid(i) ? 'ok-t' : paidOf(i) > 0 ? 'warn-t' : 'bad-t';
+const payText = i => isPaid(i) ? 'оплачено' : paidOf(i) > 0 ? `оплачено ${pctOf(i)}% · долг ${fmt(debtOf(i))}` : `не оплачено · долг ${fmt(debtOf(i))}`;
+function setLocalPaid(i, amount) {
+  const sum = itemSum(i);
+  const a = Math.max(0, Math.min(sum, Math.round(amount)));
+  i.paid_uzs = a;
+  i.paid = sum > 0 && a >= sum;
+}
 const allItems = () => orders.flatMap(o => (o.items || []).map(i => ({ i, cid: o.client_id })));
 
 function groupByClient(pred) {
@@ -830,7 +861,7 @@ function groupByClient(pred) {
   return [...map.entries()].map(([cid, its]) => ({ cid, its }));
 }
 
-const payOk = i => payFilter === 'all' || (payFilter === 'paid') === !!i.paid;
+const payOk = i => payFilter === 'all' || (payFilter === 'paid') === isPaid(i);
 const cargoOk = (i, stage) => stage !== 'ordered' || cargoFilter === 'all' || (cargoFilter === 'paid') === !!i.cargo_paid;
 
 function listHtml(stage) {
@@ -868,16 +899,17 @@ function openFilterSheet() {
 function groupHtml(g, info, idx) {
   const open = openGroups.has(g.cid);
   const qty = g.its.reduce((x, i) => x + (Number(i.qty) || 0), 0);
-  const unpaidItems = g.its.filter(i => !i.paid);
-  const debt = unpaidItems.reduce((x, i) => x + itemSum(i), 0);
+  const unpaidItems = g.its.filter(i => !isPaid(i));
+  const debt = g.its.reduce((x, i) => x + debtOf(i), 0);
+  const partial = unpaidItems.some(i => paidOf(i) > 0);
   const state = unpaidItems.length
-    ? `<span class="bad-t">не оплачено: ${unpaidItems.length}${debt ? ' · ' + fmt(debt) + ' сум' : ''}</span>`
+    ? `<span class="${partial ? 'warn-t' : 'bad-t'}">долг ${fmt(debt)} сум · позиций: ${unpaidItems.length}</span>`
     : '<span class="ok-t">всё оплачено</span>';
   const cargoLeft = info.k === 'ordered' ? g.its.filter(i => !i.cargo_paid).length : 0;
   const cargoLine = info.k === 'ordered'
     ? ` · <span class="${cargoLeft ? 'bad-t' : 'ok-t'}">🚚 ${cargoLeft ? 'карго: ' + cargoLeft : 'карго оплачено'}</span>` : '';
 
-  return `<div class="card grp ${unpaidItems.length ? 'has-debt' : 'all-paid'} ${open ? 'open' : ''}" data-cid="${g.cid}" style="--i:${Math.min(idx || 0, 8)}">
+  return `<div class="card grp ${unpaidItems.length ? (partial ? 'has-part' : 'has-debt') : 'all-paid'} ${open ? 'open' : ''}" data-cid="${g.cid}" style="--i:${Math.min(idx || 0, 8)}">
     <div class="grp-head" onclick="toggleGroup(${g.cid})">
       <div style="flex:1;min-width:0">
         <div class="grp-name">${esc(clientName(g.cid))}</div>
@@ -890,7 +922,7 @@ function groupHtml(g, info, idx) {
 }
 
 function groupBody(g, info) {
-  const allPaid = g.its.every(i => i.paid);
+  const allPaid = g.its.every(i => isPaid(i));
   const rows = g.its.map(i => editingItem === i.id ? editRowHtml(i) : itemRowHtml(i, info)).join('');
   return `<div class="grp-body">
     <div class="item-actions" style="margin:0 0 8px">
@@ -912,7 +944,7 @@ function itemRowHtml(i, info) {
     <div style="flex:1;min-width:0">
       <div class="t">${esc(i.title)} ×${i.qty}</div>
       <div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${fmt(i.cost_cny)} ${Y}</div>
-      <div class="swrow">${switchHtml(i.paid, `togglePaid(${i.id})`)}<span class="sw-t ${i.paid ? 'ok-t' : 'bad-t'}">${i.paid ? 'оплачено' : 'не оплачено'}</span></div>
+      <div class="swrow">${switchHtml(isPaid(i), `togglePaid(${i.id})`)}<span class="sw-t ${payClass(i)}">${payText(i)}</span><button type="button" class="ghost pay-mini" onclick="openPaySheet(${i.id})">💸</button></div>
       ${info.k === 'ordered' ? `<div class="swrow">${switchHtml(i.cargo_paid, `toggleCargo(${i.id})`)}<span class="sw-t ${i.cargo_paid ? 'ok-t' : 'bad-t'}">🚚 карго ${i.cargo_paid ? 'оплачено' : 'не оплачено'}</span></div>` : ''}
       <div class="item-actions">
         ${info.next ? `<button class="btn-go" onclick="moveItem(${i.id}, '${info.next}')">${info.btn}</button>` : ''}
@@ -937,6 +969,7 @@ function editRowHtml(i) {
       <div><label>Закупка, ${Y} за шт</label><input id="ei-cost" type="number" inputmode="decimal" value="${i.cost_cny}"></div>
     </div>
     <label>Клиенту, сум за шт</label><input id="ei-price" inputmode="numeric" value="${fmtDigits(i.price_uzs)}">
+    <label>Оплачено всего, сум (исправить, если ошибся)</label><input id="ei-paid" inputmode="numeric" value="${fmtDigits(paidOf(i))}">
     <label>Ссылка Pinduoduo (по желанию)</label><input id="ei-link" type="url" placeholder="https://..." value="${esc(i.pdd_link || '')}">
     <label>Трек-номер карго (iPost)</label><input id="ei-track" value="${esc(i.track || '')}" placeholder="Например: YT1234567890">
     <label>Фото (выбери, если нужно заменить)</label>
@@ -1044,22 +1077,109 @@ function openPdd(id) {
 async function togglePaid(id) {
   const hit = allItems().find(x => x.i.id === id);
   if (!hit) return;
-  const val = !hit.i.paid;
-  hit.i.paid = val;
+  const i = hit.i;
+  const before = { paid: i.paid, paid_uzs: i.paid_uzs };
+  const val = !isPaid(i);
+  if (itemSum(i) === 0) i.paid = val; else setLocalPaid(i, val ? itemSum(i) : 0);
   render();
   try { await callFn('setPaid', { ids: [id], paid: val }); }
-  catch (e) { hit.i.paid = !val; render(); alertMsg('Не получилось: ' + e.message); }
+  catch (e) { i.paid = before.paid; i.paid_uzs = before.paid_uzs; render(); alertMsg('Не получилось: ' + e.message); }
 }
 
 async function setGroupPaid(cid, stage, val) {
   const its = [];
   orders.forEach(o => { if (o.client_id === cid) (o.items || []).forEach(i => { if (stageOf(i) === stage) its.push(i); }); });
   if (!its.length) return;
-  const before = its.map(i => !!i.paid);
-  its.forEach(i => { i.paid = val; });
+  const before = its.map(i => ({ paid: i.paid, paid_uzs: i.paid_uzs }));
+  its.forEach(i => { if (itemSum(i) === 0) i.paid = val; else setLocalPaid(i, val ? itemSum(i) : 0); });
   render();
   try { await callFn('setPaid', { ids: its.map(i => i.id), paid: val }); }
-  catch (e) { its.forEach((i, k) => { i.paid = before[k]; }); render(); alertMsg('Не получилось: ' + e.message); }
+  catch (e) { its.forEach((i, k) => { i.paid = before[k].paid; i.paid_uzs = before[k].paid_uzs; }); render(); alertMsg('Не получилось: ' + e.message); }
+}
+
+// универсальная шторка со своим содержимым
+function openHtmlSheet(title, html, onMount) {
+  document.querySelectorAll('.sheet').forEach(e => e.remove());
+  const wrap = document.createElement('div');
+  wrap.id = 'sheet';
+  wrap.className = 'sheet';
+  wrap.innerHTML = `<div class="sheet-bg" onclick="closeSheet()"></div>
+    <div class="sheet-panel"><div class="sheet-grab"></div>
+      <div class="sheet-head"><div class="sheet-title">${esc(title)}</div><button type="button" class="ghost" onclick="closeSheet()">✕</button></div>
+      <div class="sheet-list" style="padding-bottom:6px">${html}</div></div>`;
+  document.body.appendChild(wrap);
+  if (onMount) onMount(wrap);
+  return wrap;
+}
+
+// шторка «Оплата»: частичные платежи, исправление, списание остатка
+function openPaySheet(id) {
+  const hit = allItems().find(x => x.i.id === id);
+  if (!hit) return;
+  const i = hit.i, sum = itemSum(i), paid = paidOf(i), debt = debtOf(i);
+  const q25 = Math.min(debt, Math.round(sum * 0.25)), q50 = Math.min(debt, Math.round(sum * 0.5));
+  const html = `
+    <div class="pay-sum">${esc(i.title)} · сумма <b>${fmt(sum)}</b><br>оплачено <b>${fmt(paid)}</b> (${pctOf(i)}%) · долг <b class="${debt ? 'bad-t' : 'ok-t'}">${fmt(debt)}</b> сум</div>
+    ${debt ? `<div class="item-actions" style="margin:12px 0 4px">
+      <button type="button" class="btn-go" id="pyRest">Остаток ${fmt(debt)}</button>
+      <button type="button" class="ghost" id="py25">+25% (${fmt(q25)})</button>
+      <button type="button" class="ghost" id="py50">+50% (${fmt(q50)})</button></div>` : ''}
+    <label style="margin-top:12px">Клиент отдал сейчас, сум</label>
+    <div class="row"><input id="pyAdd" inputmode="numeric" placeholder="50 000" style="margin:0"><button type="button" class="btn-go" id="pyAddBtn">Добавить</button></div>
+    <label style="margin-top:14px">Исправить «оплачено всего»</label>
+    <div class="row"><input id="pySet" inputmode="numeric" value="${fmtDigits(paid)}" style="margin:0"><button type="button" class="ghost" id="pySetBtn">Сохранить</button></div>
+    ${debt && paid > 0 ? `<button type="button" class="ghost" id="pyOff" style="width:100%;margin-top:16px">Списать остаток ${fmt(debt)} (скидка)</button><div class="m" style="margin-top:6px">Цена позиции станет ${fmt(paid)} сум, долга не будет.</div>` : ''}`;
+
+  openHtmlSheet('Оплата', html, wrap => {
+    const w$ = sel => wrap.querySelector(sel);
+    bindMoney(w$('#pyAdd'));
+    bindMoney(w$('#pySet'));
+    const apply = amt => { closeSheet(); applyPayment(id, amt); };
+    if (w$('#pyRest')) w$('#pyRest').onclick = () => apply(sum);
+    if (w$('#py25')) w$('#py25').onclick = () => apply(paid + q25);
+    if (w$('#py50')) w$('#py50').onclick = () => apply(paid + q50);
+    w$('#pyAddBtn').onclick = () => {
+      const a = +digits(w$('#pyAdd').value) || 0;
+      if (!a) { alertMsg('Впиши сумму'); return; }
+      apply(paid + a);
+    };
+    w$('#pySetBtn').onclick = () => apply(+digits(w$('#pySet').value) || 0);
+    if (w$('#pyOff')) w$('#pyOff').onclick = async () => {
+      closeSheet();
+      if (await askConfirm(`Списать долг ${fmt(debt)} сум?\nЦена позиции станет ${fmt(paid)} сум.`)) writeOffDebt(id);
+    };
+  });
+}
+
+async function applyPayment(id, amount) {
+  const hit = allItems().find(x => x.i.id === id);
+  if (!hit) return;
+  const i = hit.i;
+  const before = { paid: i.paid, paid_uzs: i.paid_uzs };
+  setLocalPaid(i, amount);
+  render();
+  try {
+    await callFn('setPayment', { id, paidUzs: i.paid_uzs });
+    toast(isPaid(i) ? 'Оплачено полностью' : 'Оплачено ' + fmt(i.paid_uzs) + ' · долг ' + fmt(debtOf(i)));
+  } catch (e) {
+    i.paid = before.paid; i.paid_uzs = before.paid_uzs;
+    render();
+    alertMsg('Не получилось: ' + e.message);
+  }
+}
+
+async function writeOffDebt(id) {
+  const hit = allItems().find(x => x.i.id === id);
+  if (!hit) return;
+  try {
+    await callFn('writeOff', { id });
+    const i = hit.i;
+    i.price_uzs = paidOf(i) / (Number(i.qty) || 1);
+    i.paid_uzs = itemSum(i);
+    i.paid = true;
+    render();
+    toast('Долг списан');
+  } catch (e) { alertMsg('Не получилось: ' + e.message); }
 }
 
 async function renameClient(cid) {
@@ -1098,7 +1218,8 @@ async function moveItem(id, stage, silent) {
   render(); // сразу показываем результат, не ждём сервер
 
   try {
-    await callFn('setStage', { id, stage });
+    const sr = await callFn('setStage', { id, stage });
+    if (sr.warning) alertMsg(sr.warning);
     if (!silent) {
       const name = (STAGES.find(x => x.k === stage) || {}).t || '';
       toast(stage === 'delivered' ? 'Выдано, позиция ушла в архив' : 'Перенесено: ' + name, () => moveItem(id, beforeKey, true));
@@ -1136,6 +1257,7 @@ async function saveItemEdit(id) {
     qty: +$('#ei-qty').value || 1,
     cost_cny: +$('#ei-cost').value || 0,
     price_uzs: +digits($('#ei-price').value) || 0,
+    paid_uzs: +digits($('#ei-paid').value) || 0,
     pdd_link: $('#ei-link').value.trim(),
     track: $('#ei-track').value.trim()
   };
@@ -1158,11 +1280,11 @@ function archiveHtml() {
   if (!groups.length) return '<div class="m">Пока ничего не выдано</div>';
   return groups.map(g => {
     const qty = g.its.reduce((x, i) => x + (Number(i.qty) || 0), 0);
-    const unpaid = g.its.filter(i => !i.paid).length;
+    const unpaid = g.its.filter(i => !isPaid(i)).length;
     const name = clientName(g.cid);
     const rows = g.its.map(i => `
       <div class="arch-row">
-        <div style="flex:1;min-width:0"><b>${esc(i.title)} ×${i.qty}</b><div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${i.paid ? '<span class="ok-t">оплачено</span>' : '<span class="bad-t">не оплачено</span>'}</div></div>
+        <div style="flex:1;min-width:0"><b>${esc(i.title)} ×${i.qty}</b><div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${isPaid(i) ? '<span class="ok-t">оплачено</span>' : `<span class="bad-t">долг ${fmt(debtOf(i))}</span>`}</div></div>
         <button class="ghost" onclick="moveItem(${i.id}, 'arrived')">↩ вернуть</button>
       </div>`).join('');
     return `<details class="card fold arch-grp" data-name="${esc(norm(name))}"><summary>${esc(name)}<span class="badge" style="margin-left:8px">${qty} шт</span>${unpaid ? `<span class="badge bad-b">не оплачено: ${unpaid}</span>` : ''}</summary><div class="fold-body">${rows}</div></details>`;
@@ -1189,9 +1311,11 @@ function openArchive() { archiveView = true; render(); window.scrollTo({ top: 0 
 function closeArchive() { archiveView = false; render(); }
 
 function statHtml() {
-  let costCny = 0, revUzs = 0, n = 0, debt = 0, debtN = 0;
+  let costCny = 0, revUzs = 0, n = 0, debt = 0, debtN = 0, received = 0;
   orders.forEach(o => (o.items || []).forEach(i => {
-    if (!i.paid) { debt += itemSum(i); debtN++; }
+    const dd = debtOf(i);
+    received += paidOf(i);
+    if (dd > 0) { debt += dd; debtN++; }
     if (stageOf(i) === 'todo') return;
     costCny += Number(i.cost_cny || 0) * Number(i.qty || 0);
     revUzs += itemSum(i);
@@ -1212,7 +1336,7 @@ function statHtml() {
     <div class="card">
       <label>Клиенты должны (не оплачено)</label>
       <div class="big ${debt ? 'neg' : 'pos'}">${fmt(debt)} сум</div>
-      <div class="conv">позиций без оплаты: ${debtN}<br>🚚 карго не оплачено (в пути): ${cargoLeft}</div>
+      <div class="conv">позиций с долгом: ${debtN} · получено: ${fmt(received)} сум<br>🚚 карго не оплачено (в пути): ${cargoLeft}</div>
     </div>
     <div class="g2">
       <div class="card"><label>Выручка</label><div><b>${fmt(revUzs)}</b> сум</div></div>
@@ -1220,7 +1344,7 @@ function statHtml() {
     </div>
     <div class="card"><label>Штук заказано</label><div class="big">${n}</div></div>
     <div class="card">
-      <label>Калькулятор</label>
+      <div class="calc-title" id="calcTitle"><label style="margin:0">Калькулятор</label><i class="cdot ${calcMarkup ? 'on' : ''}" id="calcDot"></i></div>
       <input id="cc" type="number" inputmode="decimal" placeholder="Сумма в юанях">
       <div class="conv" id="cr">= 0 сум</div>
       <input id="cu" inputmode="numeric" placeholder="Сумма в сумах">
@@ -1237,12 +1361,51 @@ function statHtml() {
     </div>`;
 }
 
-function bindStatCalc() {
-  $('#cc')?.addEventListener('input', () => {
-    $('#cr').textContent = '= ' + fmt((+$('#cc').value || 0) * rate) + ' сум';
+function calcResult() {
+  const v = +$('#cc').value || 0;
+  $('#cr').textContent = '= ' + fmt(v ? v * rate + (calcMarkup ? markupAmt : 0) : 0) + ' сум';
+}
+
+function toggleCalcMode() {
+  calcMarkup = !calcMarkup;
+  localStorage.setItem('calc_mode', calcMarkup ? '1' : '0');
+  document.body.classList.toggle('calc-private', calcMarkup);
+  try { if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred(calcMarkup ? 'heavy' : 'light'); } catch (_) {}
+  const dot = $('#calcDot');
+  if (dot) dot.classList.toggle('on', calcMarkup);
+  if ($('#cc')) calcResult();
+}
+
+function openMarkupSheet() {
+  openHtmlSheet('Поправка', `<label>Сумма, сум</label><input id="mkAmt" inputmode="numeric" value="${fmtDigits(markupAmt)}"><button type="button" class="main" id="mkSave">Сохранить</button>`, wrap => {
+    bindMoney(wrap.querySelector('#mkAmt'));
+    wrap.querySelector('#mkSave').onclick = () => {
+      markupAmt = +digits(wrap.querySelector('#mkAmt').value) || 0;
+      localStorage.setItem('calc_markup', markupAmt);
+      closeSheet();
+      if ($('#cc')) calcResult();
+    };
   });
+}
+
+function bindStatCalc() {
+  $('#cc')?.addEventListener('input', calcResult);
   bindMoney($('#cu'), () => {
     $('#cr2').innerHTML = '= ' + (rate ? ((+digits($('#cu').value) || 0) / rate).toFixed(1) : 0) + ' ' + Y;
+  });
+
+  // скрытое переключение: удерживай слово «Калькулятор» 0,7 сек; три быстрых касания открывают настройку поправки
+  const t = $('#calcTitle');
+  if (!t) return;
+  let timer = null, taps = 0, tapTimer = null, fired = false;
+  t.addEventListener('pointerdown', () => { fired = false; timer = setTimeout(() => { fired = true; toggleCalcMode(); }, 700); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => t.addEventListener(ev, () => clearTimeout(timer)));
+  t.addEventListener('click', () => {
+    if (fired) { fired = false; return; }
+    taps++;
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => { taps = 0; }, 600);
+    if (taps >= 3) { taps = 0; openMarkupSheet(); }
   });
 }
 
@@ -1300,6 +1463,11 @@ function formHtml() {
       <label>Ссылка Pinduoduo (по желанию)</label>
       <input id="pl" type="url" placeholder="https://...">
 
+      <label style="margin-top:14px">Оплата клиента (процент от суммы позиции)</label>
+      <div class="size-row" id="payRow"></div>
+      <div class="row" style="margin-bottom:8px"><input id="payCustom" inputmode="numeric" placeholder="Свой процент, например 65" style="margin:0" autocomplete="off"><button type="button" class="ghost" id="payCustomBtn" style="height:46px">OK</button></div>
+      <div class="conv" id="payHint" style="margin-top:0">Оплата: 0%</div>
+
       <div class="conv" id="hn">Закупка ≈ 0 сум</div>
       <button class="ghost" style="margin-top:12px;width:100%" id="more">+ Добавить в список (ещё размер/цвет)</button>
     </div>
@@ -1314,12 +1482,39 @@ function bindForm() {
   $('#ph').onchange = () => renderFilePreviews($('#ph'), 'phPreview', 'phLabel', 'Нажми, чтобы загрузить картинку');
   $('#cy').oninput = () => { $('#hn').textContent = 'Закупка ≈ ' + fmt((+$('#cy').value || 0) * rate) + ' сум за шт'; };
   bindMoney($('#pu'));
+  $('#pu').addEventListener('input', updatePayHint);
+  $('#qt').addEventListener('input', updatePayHint);
+  $('#payCustomBtn').onclick = () => {
+    payPct = Math.min(100, Math.max(0, +digits($('#payCustom').value) || 0));
+    $('#payCustom').value = '';
+    renderPayChips();
+  };
+  renderPayChips();
   ['un', 'on'].forEach(id => $('#' + id).addEventListener('input', checkDup));
   $('#sz').addEventListener('input', renderOrderSizeChips);
   $('#more').onclick = pushDraft;
   $('#save').onclick = saveOrder;
   renderOrderSizeChips();
   drawDraft();
+}
+
+function renderPayChips() {
+  const row = $('#payRow');
+  if (!row) return;
+  const list = PAY_PRESETS.includes(payPct) ? PAY_PRESETS : [...PAY_PRESETS, payPct].sort((a, b) => a - b);
+  row.innerHTML = list.map(p => `<button type="button" class="size-chip ${payPct === p ? 'on' : ''}" data-p="${p}">${p}%${p > 0 && p < 100 ? `<small>долг ${100 - p}%</small>` : ''}</button>`).join('');
+  row.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { payPct = +b.dataset.p; renderPayChips(); });
+  updatePayHint();
+}
+
+function updatePayHint() {
+  const h = $('#payHint');
+  if (!h) return;
+  const sum = (+digits($('#pu').value) || 0) * (+$('#qt').value || 1);
+  const paid = Math.round(sum * payPct / 100);
+  h.innerHTML = sum
+    ? `Сумма ${fmt(sum)} · оплачено <b>${fmt(paid)}</b> (${payPct}%) · долг <b class="${sum - paid ? 'bad-t' : 'ok-t'}">${fmt(sum - paid)}</b> сум`
+    : `Оплата: ${payPct}%. Впиши цену, и я посчитаю долг`;
 }
 
 function setOrderCategory(name) {
@@ -1362,7 +1557,8 @@ async function pushDraft() {
       qty: +$('#qt').value || 1,
       cost_cny: +$('#cy').value || 0,
       price_uzs: +digits($('#pu').value) || 0,
-      pdd_link: $('#pl').value.trim()
+      pdd_link: $('#pl').value.trim(),
+      paid_uzs: Math.round((+digits($('#pu').value) || 0) * (+$('#qt').value || 1) * payPct / 100)
     });
 
     $('#sz').value = '';
@@ -1399,11 +1595,15 @@ function checkDup() {
 function drawDraft() {
   const d = $('#dr');
   if (!d) return;
-  d.innerHTML = draft.map((x, k) => `
+  d.innerHTML = draft.map((x, k) => {
+    const sum = (Number(x.price_uzs) || 0) * (Number(x.qty) || 1);
+    const pct = sum ? Math.round((Number(x.paid_uzs) || 0) / sum * 100) : 0;
+    return `
     <div class="card row sp">
-      <div>${esc(x.title)} ×${x.qty}<div class="m">${esc(x.size)} · ${esc(x.color)}</div></div>
+      <div>${esc(x.title)} ×${x.qty}<div class="m">${esc(x.size)} · ${esc(x.color)} · оплачено ${pct}%${sum && pct < 100 ? ' · долг ' + fmt(sum - (Number(x.paid_uzs) || 0)) : ''}</div></div>
       <button class="ghost" onclick="removeDraft(${k})">✕</button>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 function removeDraft(k) { draft.splice(k, 1); drawDraft(); }
@@ -1432,6 +1632,8 @@ async function saveOrder() {
     draft = [];
     lastPhoto = null;
     delete panes.add; // после сохранения форма заказа начинается с чистого листа
+    payPct = 0;
+    preClient = null;
     tab = 'orders';
     orderTab = 'todo';
     await loadData();
