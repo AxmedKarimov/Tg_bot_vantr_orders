@@ -1,7 +1,7 @@
-/* VΛNTR Orders · app.js · версия 3.4 */
+/* VΛNTR Orders · app.js · версия 3.5 */
 
 /* ---------- ИНИЦИАЛИЗАЦИЯ ---------- */
-const APP_VERSION = '3.4';
+const APP_VERSION = '3.5';
 const SUPABASE_URL = 'https://oabfhrabmszvtciassfs.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_s7wXxo6hK27X_4u5WQf5HA_UG_4V_l5';
 const ADMIN_IDS = [7279916060];
@@ -22,7 +22,7 @@ const DEFAULT_TEMPLATE = `💎 <b>NEW COLLECTION | ВЫГОДНОЕ ПРЕДЛО
 const SIZES = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
 const Y = '<span class="cny">¥</span>'; // красный значок юаня
 
-// ссылка на iPost вида https://t.me/... (когда будет, впишем сюда одну строку)
+// ссылка на iPost вида https://t.me/... или https://... (впиши сюда одну строку)
 const IPOST_URL = '';
 
 // размеры и категории
@@ -85,10 +85,25 @@ let extraSizes = [];            // свои размеры текущей кар
 let smallFit = false;           // включена ли «маломерка»
 let payPct = 0;                 // процент оплаты у позиции в форме заказа
 let calcMarkup = localStorage.getItem('calc_mode') === '1';       // режим калькулятора с поправкой
-let markupAmt = +localStorage.getItem('calc_markup') || 20000;    // сумма поправки, сум
+let markupAmt = +localStorage.getItem('calc_markup') || 25000;    // сумма поправки, сум
 if (calcMarkup) document.body.classList.add('calc-private');
 const PAY_PRESETS = [0, 30, 50, 70, 80, 85, 100];
 const panes = {};           // готовые вкладки: поля остаются заполненными при переключении
+
+/* защита от повторных нажатий и заказ по артикулу */
+let saving = false;         // идёт сохранение заказа
+let pushBusy = false;       // идёт добавление в список
+let pubBusy = false;        // идёт публикация
+let artLooking = false;     // идёт поиск артикула
+let orderReqId = null;      // ключ заказа: повтор того же запроса сервер не дублирует
+let artPhoto = null;        // фото товара из каталога
+let artSizes = [];          // размеры товара из каталога
+
+/* прибыль: курс на момент заказа и добавка сверху хранятся на телефоне */
+const lsJson = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || '') || d; } catch (_) { return d; } };
+let itemRates = lsJson('item_rates', {});
+let itemExtra = lsJson('item_extra', {});
+const saveMap = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
 
 const me = tg.initDataUnsafe && tg.initDataUnsafe.user;
 if (!me || !ADMIN_IDS.includes(me.id)) {
@@ -269,10 +284,26 @@ document.head.insertAdjacentHTML('beforeend', '<style id="v-css3">' + `
 .pay-mini{padding:4px 10px;margin-left:auto;font-size:14px}
 .pay-sum{padding:12px 14px;border-radius:14px;background:var(--input);line-height:1.6;font-size:14px}
 .size-chip small{display:block;font-size:10px;opacity:.7;margin-top:1px;font-weight:600}
-.calc-title{display:flex;align-items:center;padding:6px 0 8px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
-.cdot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mute);opacity:.3;margin-left:8px}
-.cdot.on{background:var(--ok);opacity:.5}
+.calc-title{display:flex;align-items:center;gap:6px;padding:6px 0 8px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 body.calc-private .rate{display:none}
+` + '</style>');
+
+/* ---------- ДИЗАЙН 3.5: мягкие кнопки, прибыль, калькулятор ---------- */
+document.head.insertAdjacentHTML('beforeend', '<style id="v-css4">' + `
+button.ghost,button.soft{padding:9px 15px;border-radius:999px;border:1px solid var(--line);border:1px solid color-mix(in srgb,var(--stage) 30%,transparent);background:var(--s2);background:color-mix(in srgb,var(--stage) 10%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--text);font-size:13px;font-weight:700;cursor:pointer}
+button.ghost:active,button.soft:active{background:color-mix(in srgb,var(--stage) 22%,transparent)}
+button.soft.danger-s{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+button:disabled{opacity:.55}
+.pf{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:8px 0 2px;padding:9px 12px;border-radius:14px;background:var(--input)}
+.pf .m{margin:0;flex-basis:100%;order:3}
+.pos-t{color:var(--ok);font-weight:800;font-size:15px}
+.neg-t{color:var(--bad);font-weight:800;font-size:15px}
+.pf .plus{margin-left:auto;padding:4px 14px;font-size:17px;font-weight:900;line-height:1.2}
+.calc-card{border:1px solid var(--line);border:1px solid color-mix(in srgb,var(--ok) 45%,var(--line));transition:border-color .3s,box-shadow .3s}
+.calc-card.mk{border-color:var(--cny);box-shadow:0 0 0 2px rgba(255,92,99,.35),0 0 18px rgba(255,92,99,.25)}
+.yuan-btn{width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--cny);font-size:13px;font-weight:900;padding:0;opacity:.85;cursor:pointer}
+.mk-plus{margin-left:auto;padding:3px 12px !important;font-size:15px !important;line-height:1.2}
+.cl-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 ` + '</style>');
 
 /* ---------- УТИЛИТЫ ---------- */
@@ -299,7 +330,7 @@ function alertMsg(m) {
 }
 
 function askConfirm(text) {
-  const danger = /удалить|отменить публикацию|исчезнет/i.test(text);
+  const danger = /удалить|отменить публикацию|исчезнет|очистить/i.test(text);
   return dialog({ icon: danger ? '🗑' : '❓', text, ok: 'Да', cancel: 'Нет', danger });
 }
 
@@ -327,6 +358,13 @@ function withTimeout(promise, ms, label) {
     const t = setTimeout(() => reject(new Error(label + ': нет ответа за ' + Math.round(ms / 1000) + ' с')), ms);
     promise.then(v => { clearTimeout(t); resolve(v); }, e => { clearTimeout(t); reject(e); });
   });
+}
+
+// кнопка блокируется на время действия: повторное нажатие ничего не делает
+async function guard(btn, fn) {
+  if (btn && btn.disabled) return;
+  if (btn) btn.disabled = true;
+  try { return await fn(); } finally { if (btn) btn.disabled = false; }
 }
 
 /* ---------- НИЖНЯЯ ШТОРКА (вместо экрана выбора на весь экран) ---------- */
@@ -694,7 +732,16 @@ async function loadRate() {
   }
 
   paintRate();
-  if (tab === 'stat') render();
+  ensureRates();
+  if (tab === 'stat' || tab === 'orders') render();
+}
+
+// курс «заказа»: запоминаем курс в момент, когда позиция впервые появилась в приложении
+function ensureRates() {
+  if (!(rate > 0)) return;
+  let ch = false;
+  orders.forEach(o => (o.items || []).forEach(i => { if (!itemRates[i.id]) { itemRates[i.id] = rate; ch = true; } }));
+  if (ch) saveMap('item_rates', itemRates);
 }
 
 /* ---------- ДАННЫЕ ---------- */
@@ -706,6 +753,7 @@ async function boot() {
     schedItems = d.scheduled || [];
     if (d.lastArticle) lastPublishedArticle = Number(d.lastArticle);
     if (d.template) { postTemplate = d.template; localStorage.setItem('post_template', postTemplate); }
+    ensureRates();
   } catch (e) {
     alertMsg('Не удалось загрузить данные: ' + e.message);
   }
@@ -717,6 +765,7 @@ async function loadData() {
     const d = await callFn('orders');
     clients = d.clients || [];
     orders = d.orders || [];
+    ensureRates();
   } catch (e) { alertMsg('Не удалось загрузить заказы: ' + e.message); }
   render();
 }
@@ -851,6 +900,59 @@ function setLocalPaid(i, amount) {
 }
 const allItems = () => orders.flatMap(o => (o.items || []).map(i => ({ i, cid: o.client_id })));
 
+/* прибыль позиции: сумма клиенту + добавка сверху − закуп по курсу заказа */
+const rateOf = i => Number(itemRates[i.id]) || rate;
+const extraOf = i => Number(itemExtra[i.id]) || 0;
+const costCnyOf = i => Number(i.cost_cny || 0) * Number(i.qty || 0);
+const costUzsOf = i => costCnyOf(i) * rateOf(i);
+const profitOf = i => itemSum(i) + extraOf(i) - costUzsOf(i);
+
+function profitHtml(i) {
+  if (!(rateOf(i) > 0)) return '';
+  const p = Math.round(profitOf(i));
+  const ex = extraOf(i);
+  return `<div class="pf">
+    <span class="${p < 0 ? 'neg-t' : 'pos-t'}">${p < 0 ? '−' : '+'}${fmt(Math.abs(p))} сум</span>
+    <button type="button" class="soft plus" onclick="openExtraSheet(${i.id})">+</button>
+    <div class="m">Закуп: ${fmt(costCnyOf(i))} ${Y} (${fmt(costUzsOf(i))} сум)${ex ? ' · сверху +' + fmt(ex) : ''}</div>
+  </div>`;
+}
+
+function setExtra(id, v) {
+  const val = Math.max(0, Math.round(v));
+  if (val) itemExtra[id] = val; else delete itemExtra[id];
+  saveMap('item_extra', itemExtra);
+  closeSheet();
+  render();
+}
+
+function openExtraSheet(id) {
+  const hit = allItems().find(x => x.i.id === id);
+  if (!hit) return;
+  const cur = extraOf(hit.i);
+  const html = `
+    <div class="pay-sum">Сверху сейчас: <b>${fmt(cur)}</b> сум</div>
+    <label style="margin-top:12px">Получено сверху, сум</label>
+    <div class="row"><input id="exAmt" inputmode="numeric" placeholder="20 000" style="margin:0"><button type="button" class="btn-go" id="exAdd">+ Добавить</button></div>
+    <div class="item-actions">
+      <button type="button" class="soft" id="ex10">+10 000</button>
+      <button type="button" class="soft" id="ex20">+20 000</button>
+      ${cur ? '<button type="button" class="soft danger-s" id="exRst">Сбросить</button>' : ''}
+    </div>`;
+  openHtmlSheet('Добавка сверху', html, wrap => {
+    const w$ = s => wrap.querySelector(s);
+    bindMoney(w$('#exAmt'));
+    w$('#exAdd').onclick = () => {
+      const a = +digits(w$('#exAmt').value) || 0;
+      if (!a) { alertMsg('Впиши сумму'); return; }
+      setExtra(id, cur + a);
+    };
+    w$('#ex10').onclick = () => setExtra(id, cur + 10000);
+    w$('#ex20').onclick = () => setExtra(id, cur + 20000);
+    if (w$('#exRst')) w$('#exRst').onclick = () => setExtra(id, 0);
+  });
+}
+
 function groupByClient(pred) {
   const map = new Map();
   orders.forEach(o => (o.items || []).forEach(i => {
@@ -881,18 +983,23 @@ function groupFor(cid) {
   return { g: { cid, its }, info };
 }
 
+// фильтр кнопками
 function openFilterSheet() {
-  openSheet({
-    title: 'Фильтр',
-    sections: [
-      { title: 'Оплата товара', items: [['all', 'Все'], ['paid', 'Оплачено'], ['unpaid', 'Не оплачено']].map(p => ({ value: 'pay:' + p[0], label: p[1], on: payFilter === p[0] })) },
-      { title: 'Оплата карго (вкладка «В пути»)', items: [['all', 'Все'], ['paid', 'Оплачено'], ['unpaid', 'Не оплачено']].map(p => ({ value: 'cargo:' + p[0], label: p[1], on: cargoFilter === p[0] })) }
-    ],
-    onPick: v => {
-      const [k, val] = v.split(':');
-      if (k === 'pay') payFilter = val; else cargoFilter = val;
+  const chips = (key, cur) => [['all', 'Все'], ['paid', 'Оплачено'], ['unpaid', 'Не оплачено']]
+    .map(p => `<button type="button" class="size-chip ${cur === p[0] ? 'on' : ''}" data-k="${key}" data-v="${p[0]}">${p[1]}</button>`).join('');
+  const html = `
+    <label>Оплата товара</label>
+    <div class="size-row">${chips('pay', payFilter)}</div>
+    <label>Оплата карго (вкладка «В пути»)</label>
+    <div class="size-row">${chips('cargo', cargoFilter)}</div>
+    <button type="button" class="soft" id="flReset" style="width:100%">Сбросить фильтры</button>`;
+  openHtmlSheet('Фильтр', html, wrap => {
+    wrap.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+      if (b.dataset.k === 'pay') payFilter = b.dataset.v; else cargoFilter = b.dataset.v;
+      wrap.querySelectorAll(`[data-k="${b.dataset.k}"]`).forEach(x => x.classList.toggle('on', x === b));
       render();
-    }
+    });
+    wrap.querySelector('#flReset').onclick = () => { payFilter = 'all'; cargoFilter = 'all'; closeSheet(); render(); };
   });
 }
 
@@ -924,11 +1031,13 @@ function groupHtml(g, info, idx) {
 function groupBody(g, info) {
   const allPaid = g.its.every(i => isPaid(i));
   const rows = g.its.map(i => editingItem === i.id ? editRowHtml(i) : itemRowHtml(i, info)).join('');
+  const ipost = (info.k === 'ordered' || info.k === 'arrived') ? '<button class="soft" onclick="openIpost()">📮 iPost</button>' : '';
   return `<div class="grp-body">
     <div class="item-actions" style="margin:0 0 8px">
-      <button class="ghost" onclick="setGroupPaid(${g.cid}, '${info.k}', ${!allPaid})">${allPaid ? 'Снять оплату у всех' : '💰 Все оплачены'}</button>
-      <button class="ghost" onclick="addFor(${g.cid})">+ товар</button>
-      <button class="ghost" onclick="toggleClientPanel(${g.cid})">⚙ клиент</button>
+      <button class="soft" onclick="setGroupPaid(${g.cid}, '${info.k}', ${!allPaid})">${allPaid ? 'Снять оплату у всех' : '💰 Все оплачены'}</button>
+      <button class="soft" onclick="addFor(${g.cid})">+ товар</button>
+      <button class="soft" onclick="toggleClientPanel(${g.cid})">⚙ клиент</button>
+      ${ipost}
     </div>
     ${panelClient === g.cid ? clientPanelHtml(g.cid) : ''}
     ${rows}
@@ -943,14 +1052,14 @@ function itemRowHtml(i, info) {
     ${img}
     <div style="flex:1;min-width:0">
       <div class="t">${esc(i.title)} ×${i.qty}</div>
-      <div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${fmt(i.cost_cny)} ${Y}</div>
-      <div class="swrow">${switchHtml(isPaid(i), `togglePaid(${i.id})`)}<span class="sw-t ${payClass(i)}">${payText(i)}</span><button type="button" class="ghost pay-mini" onclick="openPaySheet(${i.id})">💸</button></div>
+      <div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум</div>
+      ${profitHtml(i)}
+      <div class="swrow">${switchHtml(isPaid(i), `togglePaid(${i.id})`)}<span class="sw-t ${payClass(i)}">${payText(i)}</span><button type="button" class="soft pay-mini" onclick="openPaySheet(${i.id})">💸</button></div>
       ${info.k === 'ordered' ? `<div class="swrow">${switchHtml(i.cargo_paid, `toggleCargo(${i.id})`)}<span class="sw-t ${i.cargo_paid ? 'ok-t' : 'bad-t'}">🚚 карго ${i.cargo_paid ? 'оплачено' : 'не оплачено'}</span></div>` : ''}
       <div class="item-actions">
         ${info.next ? `<button class="btn-go" onclick="moveItem(${i.id}, '${info.next}')">${info.btn}</button>` : ''}
-        <button class="ghost" onclick="startEdit(${i.id})">✎</button>
-        ${i.pdd_link ? `<button class="ghost" onclick="openPdd(${i.id})">🔗</button>` : ''}
-        ${i.track ? `<button class="ghost" onclick="openTrack(${i.id})">📦 ${esc(String(i.track).slice(0, 14))}</button>` : ''}
+        <button class="soft" onclick="startEdit(${i.id})">✎</button>
+        ${i.pdd_link ? `<button class="soft" onclick="openPdd(${i.id})">🔗</button>` : ''}
       </div>
     </div>
   </div>`;
@@ -971,14 +1080,13 @@ function editRowHtml(i) {
     <label>Клиенту, сум за шт</label><input id="ei-price" inputmode="numeric" value="${fmtDigits(i.price_uzs)}">
     <label>Оплачено всего, сум (исправить, если ошибся)</label><input id="ei-paid" inputmode="numeric" value="${fmtDigits(paidOf(i))}">
     <label>Ссылка Pinduoduo (по желанию)</label><input id="ei-link" type="url" placeholder="https://..." value="${esc(i.pdd_link || '')}">
-    <label>Трек-номер карго (iPost)</label><input id="ei-track" value="${esc(i.track || '')}" placeholder="Например: YT1234567890">
     <label>Фото (выбери, если нужно заменить)</label>
     <div class="row">${i.photo_url ? `<img class="thumb" src="${esc(i.photo_url)}">` : ''}<input id="ei-photo" type="file" accept="image/*" style="margin:0"></div>
     <div class="item-actions" style="margin-top:12px">
-      <button class="btn-go" onclick="saveItemEdit(${i.id})">Сохранить</button>
-      <button class="ghost" onclick="cancelEdit()">Отмена</button>
-      ${st && st.prev ? `<button class="ghost" onclick="moveItem(${i.id}, '${st.prev}')">← на шаг назад</button>` : ''}
-      <button class="ghost" onclick="delItem(${i.id})">Удалить</button>
+      <button class="btn-go" id="eiSave" onclick="saveItemEdit(${i.id})">Сохранить</button>
+      <button class="soft" onclick="cancelEdit()">Отмена</button>
+      ${st && st.prev ? `<button class="soft" onclick="moveItem(${i.id}, '${st.prev}')">← на шаг назад</button>` : ''}
+      <button class="soft danger-s" onclick="delItem(${i.id})">Удалить</button>
     </div>
   </div>`;
 }
@@ -989,8 +1097,9 @@ function clientPanelHtml(cid) {
     <label>Имя клиента (должно быть уникальным)</label>
     <div class="row"><input id="cp-name" value="${esc(c.own_name || '')}" placeholder="Например: Эля" style="margin:0"><button class="btn-go" onclick="renameClient(${cid})">Сохранить</button></div>
     <label style="margin-top:14px">Объединить с другим клиентом</label>
-    <div class="row"><input type="hidden" id="cp-merge" value=""><button type="button" class="picker empty-v" id="cpBtn" style="margin:0" onclick="pickMergeTarget(${cid})">— куда перенести —</button><button class="ghost" onclick="mergeClient(${cid})">Объединить</button></div>
+    <div class="row"><input type="hidden" id="cp-merge" value=""><button type="button" class="picker empty-v" id="cpBtn" style="margin:0" onclick="pickMergeTarget(${cid})">— куда перенести —</button><button class="soft" onclick="mergeClient(${cid})">Объединить</button></div>
     <div class="m">Все заказы этого клиента перейдут выбранному. Заказы не пропадают.</div>
+    <button type="button" class="soft danger-s" style="width:100%;margin-top:14px" onclick="deleteClient(${cid})">🗑 Удалить клиента и его заказы</button>
   </div>`;
 }
 
@@ -1052,19 +1161,13 @@ async function toggleCargo(id) {
   catch (e) { hit.i.cargo_paid = !val; render(); alertMsg('Не получилось: ' + e.message); }
 }
 
-// трек: копируем номер и открываем iPost
-async function openTrack(id) {
-  const hit = allItems().find(x => x.i.id === id);
-  const track = hit && hit.i.track;
-  if (!track) return;
-  const ok = await copyText(track);
-  toast(ok ? 'Трек скопирован: вставь его в iPost' : 'Трек: ' + track);
-  if (IPOST_URL) {
-    try {
-      if (/^https:\/\/t\.me\//.test(IPOST_URL) && tg.openTelegramLink) tg.openTelegramLink(IPOST_URL);
-      else tg.openLink(IPOST_URL);
-    } catch (_) { window.open(IPOST_URL, '_blank'); }
-  }
+// iPost: простая кнопка быстрого перехода
+function openIpost() {
+  if (!IPOST_URL) { toast('Впиши ссылку iPost в IPOST_URL (app.js)', null, 'err'); return; }
+  try {
+    if (/^https:\/\/t\.me\//.test(IPOST_URL) && tg.openTelegramLink) tg.openTelegramLink(IPOST_URL);
+    else tg.openLink(IPOST_URL);
+  } catch (_) { window.open(IPOST_URL, '_blank'); }
 }
 
 function openPdd(id) {
@@ -1122,13 +1225,13 @@ function openPaySheet(id) {
     <div class="pay-sum">${esc(i.title)} · сумма <b>${fmt(sum)}</b><br>оплачено <b>${fmt(paid)}</b> (${pctOf(i)}%) · долг <b class="${debt ? 'bad-t' : 'ok-t'}">${fmt(debt)}</b> сум</div>
     ${debt ? `<div class="item-actions" style="margin:12px 0 4px">
       <button type="button" class="btn-go" id="pyRest">Остаток ${fmt(debt)}</button>
-      <button type="button" class="ghost" id="py25">+25% (${fmt(q25)})</button>
-      <button type="button" class="ghost" id="py50">+50% (${fmt(q50)})</button></div>` : ''}
+      <button type="button" class="soft" id="py25">+25% (${fmt(q25)})</button>
+      <button type="button" class="soft" id="py50">+50% (${fmt(q50)})</button></div>` : ''}
     <label style="margin-top:12px">Клиент отдал сейчас, сум</label>
     <div class="row"><input id="pyAdd" inputmode="numeric" placeholder="50 000" style="margin:0"><button type="button" class="btn-go" id="pyAddBtn">Добавить</button></div>
     <label style="margin-top:14px">Исправить «оплачено всего»</label>
-    <div class="row"><input id="pySet" inputmode="numeric" value="${fmtDigits(paid)}" style="margin:0"><button type="button" class="ghost" id="pySetBtn">Сохранить</button></div>
-    ${debt && paid > 0 ? `<button type="button" class="ghost" id="pyOff" style="width:100%;margin-top:16px">Списать остаток ${fmt(debt)} (скидка)</button><div class="m" style="margin-top:6px">Цена позиции станет ${fmt(paid)} сум, долга не будет.</div>` : ''}`;
+    <div class="row"><input id="pySet" inputmode="numeric" value="${fmtDigits(paid)}" style="margin:0"><button type="button" class="soft" id="pySetBtn">Сохранить</button></div>
+    ${debt && paid > 0 ? `<button type="button" class="soft" id="pyOff" style="width:100%;margin-top:16px">Списать остаток ${fmt(debt)} (скидка)</button><div class="m" style="margin-top:6px">Цена позиции станет ${fmt(paid)} сум, долга не будет.</div>` : ''}`;
 
   openHtmlSheet('Оплата', html, wrap => {
     const w$ = sel => wrap.querySelector(sel);
@@ -1206,6 +1309,42 @@ async function mergeClient(cid) {
   } catch (e) { alertMsg(e.message); }
 }
 
+/* ---------- УДАЛЕНИЕ КЛИЕНТОВ ---------- */
+async function deleteClient(cid) {
+  if (!(await askConfirm(`Удалить клиента «${clientName(cid)}» вместе со всеми его заказами?`))) return;
+  try {
+    await callFn('deleteClient', { id: cid });
+    openGroups.delete(cid);
+    if (panelClient === cid) panelClient = null;
+    await loadData();
+    toast('Клиент удалён');
+  } catch (e) { alertMsg('Не получилось: ' + e.message); }
+}
+
+async function clearAllClients() {
+  if (!(await askConfirm('Очистить список: удалить ВСЕХ клиентов со всеми заказами? Это нельзя отменить.'))) return;
+  try {
+    await callFn('clearClients', { confirm: true });
+    openGroups.clear();
+    panelClient = null;
+    await loadData();
+    toast('Список очищен');
+  } catch (e) { alertMsg('Не получилось: ' + e.message); }
+}
+
+function openClientsManager() {
+  const rows = clients.length ? clients.map(c => {
+    const n = orders.filter(o => o.client_id === c.id).reduce((x, o) => x + (o.items || []).length, 0);
+    return `<div class="arch-row"><div style="flex:1;min-width:0"><b>${esc(clientName(c.id))}</b><div class="m">позиций: ${n}</div></div><button type="button" class="soft danger-s" data-del="${c.id}">Удалить</button></div>`;
+  }).join('') : '<div class="m">Клиентов нет</div>';
+  const html = rows + (clients.length ? '<button type="button" class="soft danger-s" id="clAll" style="width:100%;margin-top:14px">Очистить всех клиентов</button>' : '');
+  openHtmlSheet('Клиенты', html, wrap => {
+    wrap.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { closeSheet(); await deleteClient(+b.dataset.del); });
+    const a = wrap.querySelector('#clAll');
+    if (a) a.onclick = async () => { closeSheet(); await clearAllClients(); };
+  });
+}
+
 async function moveItem(id, stage, silent) {
   let it = null;
   orders.forEach(o => (o.items || []).forEach(i => { if (i.id === id) it = i; }));
@@ -1258,20 +1397,21 @@ async function saveItemEdit(id) {
     cost_cny: +$('#ei-cost').value || 0,
     price_uzs: +digits($('#ei-price').value) || 0,
     paid_uzs: +digits($('#ei-paid').value) || 0,
-    pdd_link: $('#ei-link').value.trim(),
-    track: $('#ei-track').value.trim()
+    pdd_link: $('#ei-link').value.trim()
   };
 
-  try {
-    const file = $('#ei-photo').files[0];
-    if (file) {
-      const up = await uploadFile(file, 'item');
-      patch.photo_url = up.url;
-    }
-    await callFn('editItem', patch);
-    editingItem = null;
-    await loadData();
-  } catch (e) { alertMsg('Ошибка: ' + e.message); }
+  await guard($('#eiSave'), async () => {
+    try {
+      const file = $('#ei-photo').files[0];
+      if (file) {
+        const up = await uploadFile(file, 'item');
+        patch.photo_url = up.url;
+      }
+      await callFn('editItem', patch);
+      editingItem = null;
+      await loadData();
+    } catch (e) { alertMsg('Ошибка: ' + e.message); }
+  });
 }
 
 /* ---------- СТАТИСТИКА ---------- */
@@ -1285,7 +1425,7 @@ function archiveHtml() {
     const rows = g.its.map(i => `
       <div class="arch-row">
         <div style="flex:1;min-width:0"><b>${esc(i.title)} ×${i.qty}</b><div class="m">${esc(i.size)}${i.color ? ' · ' + esc(i.color) : ''} · ${fmt(itemSum(i))} сум · ${isPaid(i) ? '<span class="ok-t">оплачено</span>' : `<span class="bad-t">долг ${fmt(debtOf(i))}</span>`}</div></div>
-        <button class="ghost" onclick="moveItem(${i.id}, 'arrived')">↩ вернуть</button>
+        <button class="soft" onclick="moveItem(${i.id}, 'arrived')">↩ вернуть</button>
       </div>`).join('');
     return `<details class="card fold arch-grp" data-name="${esc(norm(name))}"><summary>${esc(name)}<span class="badge" style="margin-left:8px">${qty} шт</span>${unpaid ? `<span class="badge bad-b">не оплачено: ${unpaid}</span>` : ''}</summary><div class="fold-body">${rows}</div></details>`;
   }).join('');
@@ -1294,7 +1434,7 @@ function archiveHtml() {
 function archiveScreenHtml() {
   return `
     <div class="row" style="margin-bottom:14px">
-      <button class="ghost" onclick="closeArchive()" style="height:46px">← Назад</button>
+      <button class="soft" onclick="closeArchive()" style="height:46px">← Назад</button>
       <input id="archSearch" placeholder="Найти клиента" style="margin:0" autocomplete="off">
     </div>
     <div id="archList">${archiveHtml()}</div>`;
@@ -1311,17 +1451,17 @@ function openArchive() { archiveView = true; render(); window.scrollTo({ top: 0 
 function closeArchive() { archiveView = false; render(); }
 
 function statHtml() {
-  let costCny = 0, revUzs = 0, n = 0, debt = 0, debtN = 0, received = 0;
+  let costCny = 0, revUzs = 0, n = 0, debt = 0, debtN = 0, received = 0, profit = 0;
   orders.forEach(o => (o.items || []).forEach(i => {
     const dd = debtOf(i);
     received += paidOf(i);
     if (dd > 0) { debt += dd; debtN++; }
     if (stageOf(i) === 'todo') return;
-    costCny += Number(i.cost_cny || 0) * Number(i.qty || 0);
+    costCny += costCnyOf(i);
     revUzs += itemSum(i);
+    profit += profitOf(i);
     n += Number(i.qty || 0);
   }));
-  const profit = revUzs - costCny * rate;
   const delivered = allItems().filter(x => stageOf(x.i) === 'delivered');
   const archN = delivered.reduce((x, y) => x + (Number(y.i.qty) || 0), 0);
   const archClients = new Set(delivered.map(x => x.cid)).size;
@@ -1343,12 +1483,21 @@ function statHtml() {
       <div class="card"><label>Закупка</label><div><b>${fmt(costCny)}</b> ${Y}</div></div>
     </div>
     <div class="card"><label>Штук заказано</label><div class="big">${n}</div></div>
-    <div class="card">
-      <div class="calc-title" id="calcTitle"><label style="margin:0">Калькулятор</label><i class="cdot ${calcMarkup ? 'on' : ''}" id="calcDot"></i></div>
+    <div class="card calc-card ${calcMarkup ? 'mk' : ''}" id="calcCard">
+      <div class="calc-title" id="calcTitle"><label style="margin:0">Калькулятор</label><button type="button" class="yuan-btn" id="yuanBtn" aria-label="¥">¥</button><button type="button" class="soft mk-plus" id="mkBtn" aria-label="Настройка">+</button></div>
       <input id="cc" type="number" inputmode="decimal" placeholder="Сумма в юанях">
       <div class="conv" id="cr">= 0 сум</div>
       <input id="cu" inputmode="numeric" placeholder="Сумма в сумах">
       <div class="conv" id="cr2">= 0 ${Y}</div>
+    </div>
+    <div class="card">
+      <div class="row sp">
+        <div style="display:flex;gap:12px;align-items:center">
+          <div class="sec-ic">👥</div>
+          <div><div class="sec-t">Клиенты</div><div class="sec-s">всего: ${clients.length} · удалить или очистить</div></div>
+        </div>
+        <button class="btn-go" onclick="openClientsManager()">Управление</button>
+      </div>
     </div>
     <div class="card">
       <div class="row sp">
@@ -1371,8 +1520,8 @@ function toggleCalcMode() {
   localStorage.setItem('calc_mode', calcMarkup ? '1' : '0');
   document.body.classList.toggle('calc-private', calcMarkup);
   try { if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred(calcMarkup ? 'heavy' : 'light'); } catch (_) {}
-  const dot = $('#calcDot');
-  if (dot) dot.classList.toggle('on', calcMarkup);
+  const card = $('#calcCard');
+  if (card) card.classList.toggle('mk', calcMarkup);
   if ($('#cc')) calcResult();
 }
 
@@ -1394,19 +1543,15 @@ function bindStatCalc() {
     $('#cr2').innerHTML = '= ' + (rate ? ((+digits($('#cu').value) || 0) / rate).toFixed(1) : 0) + ' ' + Y;
   });
 
-  // скрытое переключение: удерживай слово «Калькулятор» 0,7 сек; три быстрых касания открывают настройку поправки
+  // скрытое переключение: удерживай «Калькулятор» или значок ¥ 0,7 сек; «+» рядом открывает размер наценки
   const t = $('#calcTitle');
   if (!t) return;
-  let timer = null, taps = 0, tapTimer = null, fired = false;
-  t.addEventListener('pointerdown', () => { fired = false; timer = setTimeout(() => { fired = true; toggleCalcMode(); }, 700); });
+  let timer = null;
+  t.addEventListener('pointerdown', () => { clearTimeout(timer); timer = setTimeout(() => toggleCalcMode(), 700); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => t.addEventListener(ev, () => clearTimeout(timer)));
-  t.addEventListener('click', () => {
-    if (fired) { fired = false; return; }
-    taps++;
-    clearTimeout(tapTimer);
-    tapTimer = setTimeout(() => { taps = 0; }, 600);
-    if (taps >= 3) { taps = 0; openMarkupSheet(); }
-  });
+  const mk = $('#mkBtn');
+  mk.addEventListener('pointerdown', e => e.stopPropagation());
+  mk.addEventListener('click', openMarkupSheet);
 }
 
 /* ---------- ФОРМА ЗАКАЗА ---------- */
@@ -1426,6 +1571,10 @@ function formHtml() {
     </div>
 
     <div class="card">
+      <label>Артикул из канала (по желанию)</label>
+      <div class="row"><input id="art" inputmode="numeric" placeholder="02971" style="margin:0" autocomplete="off"><button type="button" class="btn-go" id="artBtn">Найти</button></div>
+      <div class="m" id="artInfo" style="margin-bottom:12px"></div>
+
       <label>Фото товара</label>
       <input id="ph" class="file-input-hidden" type="file" accept="image/*">
       <label for="ph" class="file-drop" data-for="ph">
@@ -1465,11 +1614,11 @@ function formHtml() {
 
       <label style="margin-top:14px">Оплата клиента (процент от суммы позиции)</label>
       <div class="size-row" id="payRow"></div>
-      <div class="row" style="margin-bottom:8px"><input id="payCustom" inputmode="numeric" placeholder="Свой процент, например 65" style="margin:0" autocomplete="off"><button type="button" class="ghost" id="payCustomBtn" style="height:46px">OK</button></div>
+      <div class="row" style="margin-bottom:8px"><input id="payCustom" inputmode="numeric" placeholder="Свой процент, например 65" style="margin:0" autocomplete="off"><button type="button" class="soft" id="payCustomBtn" style="height:46px">OK</button></div>
       <div class="conv" id="payHint" style="margin-top:0">Оплата: 0%</div>
 
       <div class="conv" id="hn">Закупка ≈ 0 сум</div>
-      <button class="ghost" style="margin-top:12px;width:100%" id="more">+ Добавить в список (ещё размер/цвет)</button>
+      <button class="soft" style="margin-top:12px;width:100%" id="more">+ Добавить в список (ещё размер/цвет)</button>
     </div>
 
     <div id="dr"></div>
@@ -1480,6 +1629,8 @@ function bindForm() {
   $('#clBtn').onclick = openClientSheet;
   $('#ocatBtn').onclick = () => openCategorySheet($('#ocat').value, setOrderCategory);
   $('#ph').onchange = () => renderFilePreviews($('#ph'), 'phPreview', 'phLabel', 'Нажми, чтобы загрузить картинку');
+  $('#artBtn').onclick = lookupArt;
+  $('#art').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookupArt(); } });
   $('#cy').oninput = () => { $('#hn').textContent = 'Закупка ≈ ' + fmt((+$('#cy').value || 0) * rate) + ' сум за шт'; };
   bindMoney($('#pu'));
   $('#pu').addEventListener('input', updatePayHint);
@@ -1492,10 +1643,58 @@ function bindForm() {
   renderPayChips();
   ['un', 'on'].forEach(id => $('#' + id).addEventListener('input', checkDup));
   $('#sz').addEventListener('input', renderOrderSizeChips);
-  $('#more').onclick = pushDraft;
+  $('#more').onclick = () => guard($('#more'), pushDraft);
   $('#save').onclick = saveOrder;
   renderOrderSizeChips();
   drawDraft();
+}
+
+/* заказ по артикулу: тянем данные поста из канала */
+async function lookupArt() {
+  if (artLooking) return;
+  const n = +digits($('#art').value);
+  if (!n) { alertMsg('Введи артикул, например 02971'); return; }
+  artLooking = true;
+  const btn = $('#artBtn');
+  btn.disabled = true;
+  btn.textContent = '…';
+  try {
+    const r = await callFn('lookupArticle', { article: n }, 60000);
+
+    // размеры, которые есть в наличии
+    const rawSizes = String(r.sizes || '');
+    const core = rawSizes.replace(/\s*[—-]\s*маломерк.*$/i, '').trim();
+    artSizes = core.toLowerCase().startsWith(NO_SIZE) ? [NO_SIZE] : core.split('•').map(x => x.trim()).filter(Boolean);
+
+    artPhoto = r.photoUrl || null;
+    const cat = String(r.category || '').trim();
+    $('#ti').value = cat ? cat.charAt(0).toUpperCase() + cat.slice(1) : '';
+    if (r.price) $('#pu').value = fmtDigits(r.price);
+    if (r.link) $('#pl').value = r.link;
+    $('#sz').value = '';
+    setOrderCategory(cat);
+    updatePayHint();
+
+    if (artPhoto) {
+      $('#ph').value = '';
+      const box = $('#phPreview');
+      box.classList.remove('hide');
+      box.innerHTML = `<div class="preview-thumb"><img src="${esc(artPhoto)}"></div>`;
+      $('#phLabel').textContent = 'Фото из каталога ✓';
+      document.querySelector('[data-for="ph"]').classList.add('has-file');
+    }
+    $('#artInfo').textContent = `${artLabel(n)} · размеры: ${rawSizes || '—'}` + (artPhoto ? '' : ' · фото не нашлось, выбери вручную');
+    toast('Данные товара подставлены');
+  } catch (e) {
+    artSizes = [];
+    artPhoto = null;
+    $('#artInfo').textContent = '';
+    alertMsg(e.message);
+  } finally {
+    artLooking = false;
+    btn.disabled = false;
+    btn.textContent = 'Найти';
+  }
 }
 
 function renderPayChips() {
@@ -1523,7 +1722,8 @@ function setOrderCategory(name) {
   b.textContent = name || 'Выбрать категорию';
   b.classList.toggle('empty-v', !name);
   const cur = $('#sz').value.trim();
-  if (cur && !sizeBase(name).includes(cur) && cur !== NO_SIZE) $('#sz').value = '';
+  const allowed = artSizes.length ? artSizes : sizeBase(name);
+  if (cur && !allowed.includes(cur) && cur !== NO_SIZE) $('#sz').value = '';
   renderOrderSizeChips();
 }
 
@@ -1532,9 +1732,10 @@ function renderOrderSizeChips() {
   const row = $('#oSizeRow');
   if (!row) return;
   const cat = $('#ocat').value;
-  if (!cat) { row.innerHTML = ''; return; }
+  if (!cat && !artSizes.length) { row.innerHTML = ''; return; }
   const cur = $('#sz').value.trim();
-  row.innerHTML = [...sizeBase(cat), NO_SIZE].map(v => `<button type="button" class="size-chip ${cur === v ? 'on' : ''}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+  const list = artSizes.length ? artSizes : [...sizeBase(cat), NO_SIZE];
+  row.innerHTML = list.map(v => `<button type="button" class="size-chip ${cur === v ? 'on' : ''}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
   row.querySelectorAll('.size-chip').forEach(b => b.onclick = () => {
     $('#sz').value = $('#sz').value.trim() === b.dataset.v ? '' : b.dataset.v;
     renderOrderSizeChips();
@@ -1542,11 +1743,13 @@ function renderOrderSizeChips() {
 }
 
 async function pushDraft() {
+  if (pushBusy) return;
   if (!$('#ti').value.trim()) { alertMsg('Впиши название'); return; }
+  pushBusy = true;
   try {
     const file = $('#ph').files[0];
     const up = file ? await uploadFile(file, 'item') : null;
-    const url = (up && up.url) || lastPhoto;
+    const url = (up && up.url) || artPhoto || lastPhoto;
     lastPhoto = url;
 
     draft.push({
@@ -1570,6 +1773,7 @@ async function pushDraft() {
     renderFilePreviews($('#ph'), 'phPreview', 'phLabel', 'Нажми, чтобы загрузить картинку');
     drawDraft();
   } catch (e) { alertMsg('Ошибка загрузки фото: ' + e.message); }
+  finally { pushBusy = false; }
 }
 
 // такой клиент уже есть? (имя и ник сравниваются без учёта регистра)
@@ -1583,7 +1787,7 @@ function checkDup() {
   const c = findDup();
   box.classList.toggle('hide', !c);
   if (!c) return;
-  box.innerHTML = `⚠️ Такой клиент уже есть: <b>${esc(clientName(c.id))}</b>. <button type="button" class="ghost" id="dupPick">Выбрать его</button>`;
+  box.innerHTML = `⚠️ Такой клиент уже есть: <b>${esc(clientName(c.id))}</b>. <button type="button" class="soft" id="dupPick">Выбрать его</button>`;
   $('#dupPick').onclick = () => {
     setClient(c.id);
     $('#un').value = '';
@@ -1601,7 +1805,7 @@ function drawDraft() {
     return `
     <div class="card row sp">
       <div>${esc(x.title)} ×${x.qty}<div class="m">${esc(x.size)} · ${esc(x.color)} · оплачено ${pct}%${sum && pct < 100 ? ' · долг ' + fmt(sum - (Number(x.paid_uzs) || 0)) : ''}</div></div>
-      <button class="ghost" onclick="removeDraft(${k})">✕</button>
+      <button class="soft" onclick="removeDraft(${k})">✕</button>
     </div>`;
   }).join('');
 }
@@ -1609,7 +1813,11 @@ function drawDraft() {
 function removeDraft(k) { draft.splice(k, 1); drawDraft(); }
 
 async function saveOrder() {
+  if (saving) return;          // повторное нажатие игнорируем
+  saving = true;
   const btn = $('#save');
+  btn.disabled = true;
+  btn.textContent = 'Сохраняю...';
   try {
     if ($('#ti').value.trim()) await pushDraft();
     if (!draft.length) { alertMsg('Добавь хотя бы одну позицию'); return; }
@@ -1625,12 +1833,14 @@ async function saveOrder() {
       nc = { username: un, ownName: on };
     }
 
-    btn.disabled = true;
-    btn.textContent = 'Сохраняю...';
-    await callFn('saveOrder', { clientId: cid || null, newClient: nc, items: draft });
+    if (!orderReqId) orderReqId = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    await callFn('saveOrder', { reqId: orderReqId, clientId: cid || null, newClient: nc, items: draft });
 
     draft = [];
     lastPhoto = null;
+    artPhoto = null;
+    artSizes = [];
+    orderReqId = null;
     delete panes.add; // после сохранения форма заказа начинается с чистого листа
     payPct = 0;
     preClient = null;
@@ -1641,8 +1851,9 @@ async function saveOrder() {
   } catch (e) {
     alertMsg('Ошибка: ' + e.message);
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Сохранить заказ';
+    saving = false;
+    const b = $('#save');
+    if (b) { b.disabled = false; b.textContent = 'Сохранить заказ'; }
   }
 }
 
@@ -1664,7 +1875,7 @@ function publishHtml() {
       <div class="banner hide" id="editBanner">
         <div>✏️</div>
         <div>Редактирование <b id="editTitle"></b><div class="m" id="editInfo"></div></div>
-        <button class="ghost" id="editCancel">Отмена</button>
+        <button class="soft" id="editCancel">Отмена</button>
       </div>
 
       <div class="card">
@@ -1698,7 +1909,7 @@ function publishHtml() {
 
         <label>Размеры (нажми, чтобы выбрать)</label>
         <div class="size-row" id="sizeRow"></div>
-        <div class="row" style="margin-bottom:6px"><input id="pubSizeCustom" placeholder="Свой размер, например 42–44" style="margin:0" autocomplete="off"><button type="button" class="ghost" id="addSizeBtn" style="height:46px">＋</button></div>
+        <div class="row" style="margin-bottom:6px"><input id="pubSizeCustom" placeholder="Свой размер, например 42–44" style="margin:0" autocomplete="off"><button type="button" class="soft" id="addSizeBtn" style="height:46px">＋</button></div>
         <div class="swrow big"><button type="button" class="sw" id="smallFitBtn" role="switch" aria-checked="false"><span></span></button><span class="sw-t">Маломерка (детская вещь)</span></div>
 
         <label>Ссылка Pin-Duoduo (только для группы «Товары»)</label>
@@ -1714,7 +1925,7 @@ function publishHtml() {
           <div class="timer-box hide" id="schedPanel">
             <label>Дата и время</label>
             <input id="schedAt" type="datetime-local">
-            <div class="m">Пост уйдёт сам, даже если приложение закрыто. Несколько карточек на одно время выходят одна за другой с паузой в полсекунды.</div>
+            <div class="m">Пост уйдёт сам, даже если приложение закрыто. Несколько карточек на одно время выходят одна за другой с короткой паузой.</div>
           </div>
         </div>
 
@@ -1753,7 +1964,7 @@ function publishHtml() {
         </div>
         <div class="row" style="align-items:flex-end">
           <div style="flex:1"><label>Артикул</label><input id="edArticle" inputmode="numeric" placeholder="02970" style="margin-bottom:0"></div>
-          <button class="ghost" id="edLoadBtn" style="height:46px">Открыть</button>
+          <button class="soft" id="edLoadBtn" style="height:46px">Открыть</button>
         </div>
       </div>
 
@@ -1781,7 +1992,7 @@ function publishHtml() {
         <textarea id="tplInput">${esc(postTemplate)}</textarea>
         <div class="row">
           <button class="main" id="saveTplBtn" style="flex:1">Сохранить шаблон</button>
-          <button class="ghost" id="resetTplBtn">Сброс</button>
+          <button class="soft" id="resetTplBtn">Сброс</button>
         </div>
       </div>
     </div>`;
@@ -2036,8 +2247,12 @@ function readForm() {
 }
 
 async function submitCard() {
-  if (editArticle) return saveEdit();
-  return publishCard();
+  if (pubBusy) return;        // повторное нажатие игнорируем
+  pubBusy = true;
+  try {
+    if (editArticle) await saveEdit();
+    else await publishCard();
+  } finally { pubBusy = false; }
 }
 
 async function publishCard() {
@@ -2204,8 +2419,8 @@ function paintSchedList() {
     else state = `<div class="count">⏳ через ${fmtDuration(dt.getTime() - now)}</div>`;
 
     const colors = Array.isArray(s.color_photos) && s.color_photos.length ? `<div class="m">🎨 Расцветок: ${s.color_photos.length}</div>` : '';
-    const fireBtn = s.status === 'firing' ? '' : `<button class="ghost" onclick="fireNow(${s.id})">${s.status === 'failed' ? 'Ещё раз' : 'Сейчас'}</button>`;
-    const cancelBtn = s.status === 'firing' ? '' : `<button class="ghost" onclick="cancelSched(${s.id})">Отменить</button>`;
+    const fireBtn = s.status === 'firing' ? '' : `<button class="soft" onclick="fireNow(${s.id}, this)">${s.status === 'failed' ? 'Ещё раз' : 'Сейчас'}</button>`;
+    const cancelBtn = s.status === 'firing' ? '' : `<button class="soft" onclick="cancelSched(${s.id})">Отменить</button>`;
 
     return `
       <div class="sched-item">
@@ -2222,16 +2437,18 @@ function paintSchedList() {
   }).join('');
 }
 
-async function fireNow(id) {
-  try {
-    const r = await callFn('fire', { id }, 60000);
-    if (r.article) lastPublishedArticle = Math.max(lastPublishedArticle, Number(r.article));
-    await refreshScheduled();
-    alertMsg('Опубликовано: ' + artLabel(r.article) + (r.colors_error ? '\nРасцветки не прикрепились: ' + r.colors_error : ''));
-  } catch (e) {
-    await refreshScheduled();
-    alertMsg('Не получилось: ' + e.message);
-  }
+async function fireNow(id, btn) {
+  await guard(btn, async () => {
+    try {
+      const r = await callFn('fire', { id }, 60000);
+      if (r.article) lastPublishedArticle = Math.max(lastPublishedArticle, Number(r.article));
+      await refreshScheduled();
+      alertMsg('Опубликовано: ' + artLabel(r.article) + (r.colors_error ? '\nРасцветки не прикрепились: ' + r.colors_error : ''));
+    } catch (e) {
+      await refreshScheduled();
+      alertMsg('Не получилось: ' + e.message);
+    }
+  });
 }
 
 async function cancelSched(id) {
